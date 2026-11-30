@@ -114,6 +114,7 @@ export const ko: Copy = {
   download: {
     title: '모바일과 데스크톱 네이티브 지원.',
     currentBadge: '현재 플랫폼',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub 릴리스',
     sourceAction: '소스에서 빌드',
     cliPrompt: '# Rust CLI(mosaic_it) 빌드',
@@ -121,8 +122,8 @@ export const ko: Copy = {
     copy: '복사',
     copied: '복사됨',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · 릴리스 권한 제로' },
       linux: { name: 'Linux', meta: '데스크톱 앱(tar.gz) 및 mosaic_it CLI' },
       windows: { name: 'Windows', meta: '데스크톱 앱(ZIP) 및 mosaic_it CLI' },

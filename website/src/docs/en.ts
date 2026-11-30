@@ -31,11 +31,11 @@ export const docsEn: DocsBundle = {
             ],
             [
               'macOS (Apple Silicon)',
-              'Open MosaicIt_vX.Y.Z_NoSign_arm64.dmg and drag MosaicIt.app to Applications. For the unsigned build, allow it in System Settings → Privacy & Security on first launch.',
+              'Install from the App Store (https://apps.apple.com/app/id6840321635), or open MosaicIt_vX.Y.Z_NoSign_arm64.dmg and drag MosaicIt.app to Applications (for the unsigned DMG, allow it in System Settings → Privacy & Security on first launch).',
             ],
             [
               'iOS (arm64)',
-              'Install from the App Store, or sign and sideload MosaicIt_vX.Y.Z_NoSign.ipa with your own Apple Developer certificate.',
+              'Install from the App Store (https://apps.apple.com/app/id6840321635), or sign and sideload MosaicIt_vX.Y.Z_NoSign.ipa with your own Apple Developer certificate.',
             ],
             [
               'Linux (amd64)',

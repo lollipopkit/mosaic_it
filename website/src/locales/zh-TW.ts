@@ -108,6 +108,7 @@ export const zhTW: Copy = {
   download: {
     title: '支援行動與桌面平台。',
     currentBadge: '目前平台',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Releases',
     sourceAction: '由原始碼建置',
     cliPrompt: '# 建置 Rust 命令列工具（mosaic_it）',
@@ -115,8 +116,8 @@ export const zhTW: Copy = {
     copy: '複製',
     copied: '已複製',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Release 零權限清單' },
       linux: { name: 'Linux', meta: '桌面應用程式（tar.gz）與 mosaic_it CLI' },
       windows: { name: 'Windows', meta: '桌面應用程式（ZIP）與 mosaic_it CLI' },

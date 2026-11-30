@@ -114,6 +114,7 @@ export const az: Copy = {
   download: {
     title: 'Mobil və masaüstündə yerli tətbiq.',
     currentBadge: 'Cari platforma',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Buraxılışları',
     sourceAction: 'Mənbədən qur',
     cliPrompt: '# Rust CLI alətini qur (mosaic_it)',
@@ -121,8 +122,8 @@ export const az: Copy = {
     copy: 'Kopyala',
     copied: 'Kopyalandı',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Buraxılışda sıfır icazə' },
       linux: { name: 'Linux', meta: 'Masaüstü tətbiqi (tar.gz) və mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Masaüstü tətbiqi (ZIP) və mosaic_it CLI' },

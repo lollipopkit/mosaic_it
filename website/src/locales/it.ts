@@ -114,6 +114,7 @@ export const it: Copy = {
   download: {
     title: 'Nativa su mobile e desktop.',
     currentBadge: 'Piattaforma attuale',
+    appStoreAction: 'App Store',
     releasesAction: 'Release su GitHub',
     sourceAction: 'Compila dai sorgenti',
     cliPrompt: '# Compila la CLI Rust (mosaic_it)',
@@ -121,8 +122,8 @@ export const it: Copy = {
     copy: 'Copia',
     copied: 'Copiato',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Zero permessi in release' },
       linux: { name: 'Linux', meta: 'App desktop (tar.gz) e mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'App desktop (ZIP) e mosaic_it CLI' },

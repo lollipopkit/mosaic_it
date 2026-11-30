@@ -114,6 +114,7 @@ export const de: Copy = {
   download: {
     title: 'Nativ für Mobilgeräte und Desktop.',
     currentBadge: 'Aktuelle Plattform',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Releases',
     sourceAction: 'Aus Quellcode bauen',
     cliPrompt: '# Rust-CLI (mosaic_it) bauen',
@@ -121,8 +122,8 @@ export const de: Copy = {
     copy: 'Kopieren',
     copied: 'Kopiert',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Keine Release-Berechtigungen' },
       linux: { name: 'Linux', meta: 'Desktop-App (tar.gz) & mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Desktop-App (ZIP) & mosaic_it CLI' },

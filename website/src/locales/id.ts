@@ -114,6 +114,7 @@ export const id: Copy = {
   download: {
     title: 'Natif di perangkat seluler dan desktop.',
     currentBadge: 'Platform saat ini',
+    appStoreAction: 'App Store',
     releasesAction: 'Rilis GitHub',
     sourceAction: 'Bangun dari sumber',
     cliPrompt: '# Bangun Rust CLI (mosaic_it)',
@@ -121,8 +122,8 @@ export const id: Copy = {
     copy: 'Salin',
     copied: 'Disalin',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Nol izin pada rilis' },
       linux: { name: 'Linux', meta: 'Aplikasi desktop (tar.gz) & mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Aplikasi desktop (ZIP) & mosaic_it CLI' },

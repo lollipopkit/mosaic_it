@@ -108,6 +108,7 @@ export const ja: Copy = {
   download: {
     title: 'モバイルとデスクトップに対応。',
     currentBadge: '現在のプラットフォーム',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Releases',
     sourceAction: 'ソースからビルド',
     cliPrompt: '# Rust CLI（mosaic_it）をビルド',
@@ -115,8 +116,8 @@ export const ja: Copy = {
     copy: 'コピー',
     copied: 'コピー済み',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · リリース権限ゼロ' },
       linux: { name: 'Linux', meta: 'デスクトップアプリ（tar.gz）・mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'デスクトップアプリ（ZIP）・mosaic_it CLI' },

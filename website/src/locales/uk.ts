@@ -114,6 +114,7 @@ export const uk: Copy = {
   download: {
     title: 'Нативно для смартфонів і компʼютерів.',
     currentBadge: 'Поточна платформа',
+    appStoreAction: 'App Store',
     releasesAction: 'Релізи GitHub',
     sourceAction: 'Зібрати з коду',
     cliPrompt: '# Зібрати Rust CLI (mosaic_it)',
@@ -121,8 +122,8 @@ export const uk: Copy = {
     copy: 'Копіювати',
     copied: 'Скопійовано',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Нуль дозволів у релізі' },
       linux: { name: 'Linux', meta: 'Десктопний застосунок (tar.gz) та mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Десктопний застосунок (ZIP) та mosaic_it CLI' },

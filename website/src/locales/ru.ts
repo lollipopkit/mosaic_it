@@ -114,6 +114,7 @@ export const ru: Copy = {
   download: {
     title: 'Нативно на смартфонах и компьютерах.',
     currentBadge: 'Текущая платформа',
+    appStoreAction: 'App Store',
     releasesAction: 'Релизы GitHub',
     sourceAction: 'Собрать из исходников',
     cliPrompt: '# Собрать Rust CLI (mosaic_it)',
@@ -121,8 +122,8 @@ export const ru: Copy = {
     copy: 'Копировать',
     copied: 'Скопировано',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Без разрешений в релизе' },
       linux: { name: 'Linux', meta: 'Десктопное приложение (tar.gz) и mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Десктопное приложение (ZIP) и mosaic_it CLI' },

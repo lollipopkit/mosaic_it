@@ -22,6 +22,7 @@
   const REPO_URL = 'https://github.com/lollipopkit/mosaic_it';
   const RELEASES_URL = `${REPO_URL}/releases`;
   const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
+  const APP_STORE_URL = 'https://apps.apple.com/app/id6840321635';
   const FEEDBACK_URL = '/feedback';
 
   const DEVICE_VIEWS: { key: DeviceKey; label: string }[] = [
@@ -689,6 +690,16 @@
             <small>{item.meta}</small>
           </div>
           <div class="download-actions">
+            {#if pid === 'ios' || pid === 'macos'}
+              <a
+                class="download-icon-btn download-icon-btn--primary"
+                href={APP_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {copy.download.appStoreAction}
+              </a>
+            {/if}
             <a class="download-icon-btn" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
               {copy.download.releasesAction}
             </a>

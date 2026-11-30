@@ -58,6 +58,7 @@ export interface Copy {
   download: {
     title: string;
     currentBadge: string;
+    appStoreAction: string;
     releasesAction: string;
     sourceAction: string;
     cliPrompt: string;

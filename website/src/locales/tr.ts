@@ -114,6 +114,7 @@ export const tr: Copy = {
   download: {
     title: 'Mobil ve masaüstünde yerel deneyim.',
     currentBadge: 'Mevcut platform',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Sürümleri',
     sourceAction: 'Kaynaktan derle',
     cliPrompt: '# Rust CLI aracını derle (mosaic_it)',
@@ -121,8 +122,8 @@ export const tr: Copy = {
     copy: 'Kopyala',
     copied: 'Kopyalandı',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Sürümde sıfır izin' },
       linux: { name: 'Linux', meta: 'Masaüstü uygulaması (tar.gz) ve mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Masaüstü uygulaması (ZIP) ve mosaic_it CLI' },

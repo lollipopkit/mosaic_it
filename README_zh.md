@@ -7,6 +7,7 @@
   <p>
     <a href="https://mosaic.lollipopkit.com">官网</a> ·
     <a href="https://mosaic.lollipopkit.com/docs">文档</a> ·
+    <a href="https://apps.apple.com/app/id6840321635">App Store</a> ·
     <a href="https://github.com/lollipopkit/mosaic_it/releases">版本下载</a> ·
     <a href="https://mosaic.lollipopkit.com/feedback">检测反馈</a> ·
     <a href="LICENSE">AGPL-3.0</a>
@@ -30,13 +31,13 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 | 平台 | 发布产物 | 说明 |
 | --- | --- | --- |
 | Android（`arm64-v8a`） | `MosaicIt_vX.Y.Z_arm64.apk` | 正式签名 APK，内置 FP16 LiteRT 模型（`.tflite`），零 `android.permission.*` 权限 |
-| macOS（Apple Silicon） | `MosaicIt_vX.Y.Z_NoSign_arm64.dmg` | 未签名 `arm64` 安装包，内置 FP16 ONNX 模型（`.onnx`），首次打开需在系统设置中允许 |
-| iOS（`arm64`） | `MosaicIt_vX.Y.Z_NoSign.ipa` | 未签名 IPA，内置 FP16 ONNX 模型（`.onnx`），需自行签名安装 |
+| macOS（Apple Silicon） | [App Store](https://apps.apple.com/app/id6840321635) / `MosaicIt_vX.Y.Z_NoSign_arm64.dmg` | 推荐通过 App Store 安装；也可使用未签名 `arm64` DMG（内置 FP16 ONNX 模型，首次打开需在系统设置中允许） |
+| iOS（`arm64`） | [App Store](https://apps.apple.com/app/id6840321635) / `MosaicIt_vX.Y.Z_NoSign.ipa` | 推荐通过 App Store 安装；也可自行签名安装未签名 IPA（内置 FP16 ONNX 模型） |
 | Linux（`amd64`） | `MosaicIt_vX.Y.Z_{amd64,legacy_amd64}.AppImage`、`MosaicIt_vX.Y.Z_amd64.deb`、`MosaicIt_vX.Y.Z_x86_64.rpm`、`MosaicIt_vX.Y.Z_linux_amd64.tar.gz` | 桌面应用（`mosaicit`），内置 FP16 ONNX 模型（`.onnx`） |
 | Windows（`amd64`） | `MosaicIt_vX.Y.Z_windows_amd64.{exe,zip}` | 安装程序与便携包（`MosaicIt.exe`），内置 FP16 ONNX 模型（`.onnx`） |
 | 命令行工具（`mosaic_it`） | `mosaic_it_vX.Y.Z_{linux_amd64,macos_arm64}.tar.gz`、`mosaic_it_vX.Y.Z_windows_amd64.zip` | 预编译 Rust CLI（macOS 版本启用 CoreML） |
 
-每个 GitHub Release 均附带 `BLAKE3SUMS` 与 `SHA256SUMS` 校验文件。请仅从 [GitHub Releases](https://github.com/lollipopkit/mosaic_it/releases) 下载安装包，或自行从源码构建。
+每个 GitHub Release 均附带 `BLAKE3SUMS` 与 `SHA256SUMS` 校验文件。请仅通过 [App Store](https://apps.apple.com/app/id6840321635) 或 [GitHub Releases](https://github.com/lollipopkit/mosaic_it/releases) 下载安装，或自行从源码构建。
 
 ## 核心功能
 

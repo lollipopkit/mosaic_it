@@ -945,7 +945,8 @@ select:focus-visible {
 
 .download-icon-btn {
   text-decoration: none;
-  font: 500 0.88rem/1 var(--font-body);
+  font: 500 0.88rem/1.2 var(--font-body);
+  white-space: nowrap;
   border-radius: var(--radius-pill);
   border: 1px solid var(--light-gray);
   background: var(--white);
@@ -956,13 +957,22 @@ select:focus-visible {
   align-items: center;
   gap: 0.4rem;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.download-icon-btn--primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
 }
 
 @media (hover: hover) {
-  .download-icon-btn:hover {
+  .download-icon-btn:not(.download-icon-btn--primary):hover {
     background: var(--brand-tint);
     border-color: var(--brand);
+  }
+  .download-icon-btn--primary:hover {
+    opacity: 0.9;
   }
 }
 

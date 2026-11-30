@@ -114,6 +114,7 @@ export const nl: Copy = {
   download: {
     title: 'Native op mobiel en desktop.',
     currentBadge: 'Huidig platform',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Releases',
     sourceAction: 'Bouwen uit broncode',
     cliPrompt: '# Bouw de Rust CLI (mosaic_it)',
@@ -121,8 +122,8 @@ export const nl: Copy = {
     copy: 'Kopiëren',
     copied: 'Gekopieerd',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Nul release-machtigingen' },
       linux: { name: 'Linux', meta: 'Desktop-app (tar.gz) & mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'Desktop-app (ZIP) & mosaic_it CLI' },

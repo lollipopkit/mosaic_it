@@ -111,6 +111,7 @@ export const zhCN: Copy = {
   download: {
     title: '覆盖移动与桌面端。',
     currentBadge: '当前平台',
+    appStoreAction: 'App Store',
     releasesAction: 'GitHub Releases',
     sourceAction: '从源码构建',
     cliPrompt: '# 构建 Rust 命令行工具（mosaic_it）',
@@ -118,8 +119,8 @@ export const zhCN: Copy = {
     copy: '复制',
     copied: '已复制',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Release 零权限清单' },
       linux: { name: 'Linux', meta: '桌面应用（tar.gz）与 mosaic_it CLI' },
       windows: { name: 'Windows', meta: '桌面应用（ZIP）与 mosaic_it CLI' },

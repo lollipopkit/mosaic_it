@@ -31,11 +31,11 @@ export const docsZhCN: DocsBundle = {
             ],
             [
               'macOS（Apple Silicon）',
-              '打开 MosaicIt_vX.Y.Z_NoSign_arm64.dmg 并拖入“应用程序”。未签名版本首次打开请在“系统设置 → 隐私与安全性”中允许运行。',
+              '通过 App Store（https://apps.apple.com/app/id6840321635）安装，或打开 MosaicIt_vX.Y.Z_NoSign_arm64.dmg 拖入“应用程序”（未签名版首次打开请在“系统设置 → 隐私与安全性”中允许运行）。',
             ],
             [
               'iOS（arm64）',
-              '通过 App Store 安装，或使用个人 Apple 开发者证书自签安装 MosaicIt_vX.Y.Z_NoSign.ipa。',
+              '通过 App Store（https://apps.apple.com/app/id6840321635）安装，或使用个人 Apple 开发者证书自签安装 MosaicIt_vX.Y.Z_NoSign.ipa。',
             ],
             [
               'Linux（amd64）',

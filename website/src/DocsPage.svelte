@@ -36,6 +36,20 @@
     }
   }
 
+  function splitUrls(text: string): Array<{ text: string; href?: string }> {
+    const out: Array<{ text: string; href?: string }> = [];
+    const re = /https:\/\/[^\s)）]+/g;
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      const idx = m.index ?? 0;
+      if (idx > last) out.push({ text: text.slice(last, idx) });
+      out.push({ text: m[0], href: m[0] });
+      last = idx + m[0].length;
+    }
+    if (last < text.length) out.push({ text: text.slice(last) });
+    return out;
+  }
+
   $effect(() => {
     return () => {
       if (copyTimer) {
@@ -107,7 +121,15 @@
               {#each block.rows as row}
                 <tr>
                   <td><strong>{row[0]}</strong></td>
-                  <td>{row[1]}</td>
+                  <td>
+                    {#each splitUrls(row[1]) as part}
+                      {#if part.href}
+                        <a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>
+                      {:else}
+                        {part.text}
+                      {/if}
+                    {/each}
+                  </td>
                 </tr>
               {/each}
             </tbody>

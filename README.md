@@ -7,6 +7,7 @@ English | [简体中文](README_zh.md)
   <p>
     <a href="https://mosaic.lollipopkit.com">Website</a> ·
     <a href="https://mosaic.lollipopkit.com/docs">Docs</a> ·
+    <a href="https://apps.apple.com/app/id6840321635">App Store</a> ·
     <a href="https://github.com/lollipopkit/mosaic_it/releases">Releases</a> ·
     <a href="https://mosaic.lollipopkit.com/feedback">Detection Feedback</a> ·
     <a href="LICENSE">AGPL-3.0</a>
@@ -30,13 +31,13 @@ The app ships with bundled `MosaicIt 0.6.0` weights and contains no networking c
 | Platform | Artifact | Notes |
 | --- | --- | --- |
 | Android (`arm64-v8a`) | `MosaicIt_vX.Y.Z_arm64.apk` | Signed release APK, bundled FP16 LiteRT model (`.tflite`), zero `android.permission.*` permissions |
-| macOS (Apple Silicon) | `MosaicIt_vX.Y.Z_NoSign_arm64.dmg` | Unsigned ad-hoc app (`arm64`), bundled FP16 ONNX model (`.onnx`); allow in Gatekeeper on first launch |
-| iOS (`arm64`) | `MosaicIt_vX.Y.Z_NoSign.ipa` | Unsigned IPA, bundled FP16 ONNX model (`.onnx`); sign and sideload yourself |
+| macOS (Apple Silicon) | [App Store](https://apps.apple.com/app/id6840321635) / `MosaicIt_vX.Y.Z_NoSign_arm64.dmg` | Install from the App Store, or use the unsigned ad-hoc DMG (`arm64`, bundled FP16 ONNX model; allow in Gatekeeper on first launch) |
+| iOS (`arm64`) | [App Store](https://apps.apple.com/app/id6840321635) / `MosaicIt_vX.Y.Z_NoSign.ipa` | Install from the App Store, or sign and sideload the unsigned IPA (bundled FP16 ONNX model) |
 | Linux (`amd64`) | `MosaicIt_vX.Y.Z_{amd64,legacy_amd64}.AppImage`, `MosaicIt_vX.Y.Z_amd64.deb`, `MosaicIt_vX.Y.Z_x86_64.rpm`, `MosaicIt_vX.Y.Z_linux_amd64.tar.gz` | Desktop app (`mosaicit`), bundled FP16 ONNX model (`.onnx`) |
 | Windows (`amd64`) | `MosaicIt_vX.Y.Z_windows_amd64.{exe,zip}` | Installer and portable desktop bundle (`MosaicIt.exe`), bundled FP16 ONNX model (`.onnx`) |
 | CLI (`mosaic_it`) | `mosaic_it_vX.Y.Z_{linux_amd64,macos_arm64}.tar.gz`, `mosaic_it_vX.Y.Z_windows_amd64.zip` | Prebuilt Rust CLI binaries (macOS build enables CoreML) |
 
-Every GitHub Release includes `BLAKE3SUMS` and `SHA256SUMS` for verification. Download packages only from [GitHub Releases](https://github.com/lollipopkit/mosaic_it/releases) or build from source.
+Every GitHub Release includes `BLAKE3SUMS` and `SHA256SUMS` for verification. Install from the [App Store](https://apps.apple.com/app/id6840321635), download packages from [GitHub Releases](https://github.com/lollipopkit/mosaic_it/releases), or build from source.
 
 ## Features
 

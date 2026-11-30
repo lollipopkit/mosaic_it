@@ -114,6 +114,7 @@ export const fa: Copy = {
   download: {
     title: 'بومی برای موبایل و دسکتاپ.',
     currentBadge: 'پلتفرم فعلی',
+    appStoreAction: 'App Store',
     releasesAction: 'انتشارهای GitHub',
     sourceAction: 'ساخت از کد منبع',
     cliPrompt: '# ساخت ابزار خط فرمان Rust (mosaic_it)',
@@ -121,8 +122,8 @@ export const fa: Copy = {
     copy: 'کپی',
     copied: 'کپی شد',
     platforms: {
-      ios: { name: 'iOS', meta: 'IPA · ONNX' },
-      macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
+      ios: { name: 'iOS', meta: 'App Store · IPA · ONNX' },
+      macos: { name: 'macOS', meta: 'App Store · DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · بدون مجوز در نسخه انتشار' },
       linux: { name: 'Linux', meta: 'برنامه دسکتاپ (tar.gz) و mosaic_it CLI' },
       windows: { name: 'Windows', meta: 'برنامه دسکتاپ (ZIP) و mosaic_it CLI' },
