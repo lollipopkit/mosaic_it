@@ -32,7 +32,7 @@ export const tr: Copy = {
     title: 'Hızlı ve doğrulanabilir gizlilik sansürü için tasarlandı.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU Üzerinde Hızlı ve Düşük Güçlü Algılama',
         description:
           'Uygulamaya gömülü hafif FP16 ağırlıkları, Apple Neural Engine (CoreML ile ANE / NPU) ve Android mobil GPU (LiteRT) üzerinde çalışarak pil dostu ve milisaniye düzeyinde çıkarım sağlar; OCR veya sözlük/regex eşleştirmesi olmadan 18 kişisel veri sınıfını ve YuNet yüzlerini doğrudan algılar.',
@@ -63,9 +63,9 @@ export const tr: Copy = {
       },
       {
         tag: 'Rust Çekirdek + CLI',
-        title: 'Betiklenebilir unseen CLI',
+        title: 'Betiklenebilir mosaic_it CLI',
         description:
-          'Ortak unseen-core motoru hem Flutter uygulamasını hem de toplu sansürleme ve BLAKE3 model doğrulaması için bağımsız komut satırı aracını çalıştırır.',
+          'Ortak MosaicIt motoru hem Flutter uygulamasını hem de toplu sansürleme ve BLAKE3 model doğrulaması için bağımsız komut satırı aracını çalıştırır.',
       },
     ],
     classesTitle: 'Desteklenen 19 sınıf',
@@ -92,7 +92,7 @@ export const tr: Copy = {
       {
         area: 'Görüntü işleme',
         detail:
-          'Algılama, EXIF yönlendirme düzeltmesi ve piksel sansürleme işlemleri yerel olarak Rust (unseen-core) içinde FFI üzerinden çalışır.',
+          'Algılama, EXIF yönlendirme düzeltmesi ve piksel sansürleme işlemleri yerel olarak Rust içinde FFI üzerinden çalışır.',
       },
       {
         area: 'Sansürün geri döndürülemezliği',
@@ -116,7 +116,7 @@ export const tr: Copy = {
     currentBadge: 'Mevcut platform',
     releasesAction: 'GitHub Sürümleri',
     sourceAction: 'Kaynaktan derle',
-    cliPrompt: '# Rust CLI aracını derle (unseen)',
+    cliPrompt: '# Rust CLI aracını derle (mosaic_it)',
     appPrompt: '# Flutter uygulamasını kaynak koddan çalıştır',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
@@ -124,8 +124,8 @@ export const tr: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Sürümde sıfır izin' },
-      linux: { name: 'Linux', meta: 'Masaüstü uygulaması (tar.gz) ve unseen CLI' },
-      windows: { name: 'Windows', meta: 'Masaüstü uygulaması (ZIP) ve unseen CLI' },
+      linux: { name: 'Linux', meta: 'Masaüstü uygulaması (tar.gz) ve mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Masaüstü uygulaması (ZIP) ve mosaic_it CLI' },
     },
   },
   cta: {

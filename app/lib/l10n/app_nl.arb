@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt bevat geen netwerkcode en vraagt geen netwerkmachtiging aan. De detector is in de app ingebouwd en afbeeldingen verlaten nooit uw apparaat.",
   "introNoNetPermTitle": "Geen netwerkmachtigingen",
   "introBundledModelTitle": "Ingebouwd model op het apparaat",
-  "introBundledModelBody": "unseen-det {version} · op het apparaat",
+  "introBundledModelBody": "MosaicIt {version} · op het apparaat",
   "resetBundledModel": "Ingebouwd model gebruiken",
   "reviewIntro": "Introductie opnieuw tonen",
   "feedbackOpenWeb": "Webformulier openen",

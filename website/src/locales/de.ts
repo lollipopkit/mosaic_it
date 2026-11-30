@@ -32,7 +32,7 @@ export const de: Copy = {
     title: 'Für schnelles, nachvollziehbares Unkenntlichmachen.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Schnelle, sparsame ANE-/GPU-Erkennung',
         description:
           'Mitgelieferte leichte FP16-Gewichte laufen auf der Apple Neural Engine (ANE / NPU via CoreML) und der Android-Mobil-GPU (LiteRT) für millisekundenschnelle, akkuschonende Inferenz — 18 Klassen sensibler Daten plus YuNet-Gesichter direkt ohne OCR oder Wörterbuch-/Regex-Abgleich.',
@@ -63,9 +63,9 @@ export const de: Copy = {
       },
       {
         tag: 'Rust-Kern + CLI',
-        title: 'Skriptfähige unseen-CLI',
+        title: 'Skriptfähige mosaic_it-CLI',
         description:
-          'Die gemeinsame unseen-core-Engine treibt sowohl die Flutter-App als auch eine eigenständige CLI für Stapelverarbeitung und BLAKE3-Modellprüfung an.',
+          'Die gemeinsame MosaicIt-Engine treibt sowohl die Flutter-App als auch eine eigenständige CLI für Stapelverarbeitung und BLAKE3-Modellprüfung an.',
       },
     ],
     classesTitle: '19 unterstützte Klassen',
@@ -92,7 +92,7 @@ export const de: Copy = {
       {
         area: 'Bildverarbeitung',
         detail:
-          'Erkennung, EXIF-Ausrichtung und Pixel-Überschreibung laufen lokal in Rust (unseen-core) über FFI.',
+          'Erkennung, EXIF-Ausrichtung und Pixel-Überschreibung laufen lokal in Rust über FFI.',
       },
       {
         area: 'Unwiderruflichkeit',
@@ -116,7 +116,7 @@ export const de: Copy = {
     currentBadge: 'Aktuelle Plattform',
     releasesAction: 'GitHub Releases',
     sourceAction: 'Aus Quellcode bauen',
-    cliPrompt: '# Rust-CLI (unseen) bauen',
+    cliPrompt: '# Rust-CLI (mosaic_it) bauen',
     appPrompt: '# Flutter-App aus dem Quellcode starten',
     copy: 'Kopieren',
     copied: 'Kopiert',
@@ -124,8 +124,8 @@ export const de: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Keine Release-Berechtigungen' },
-      linux: { name: 'Linux', meta: 'Desktop-App (tar.gz) & unseen CLI' },
-      windows: { name: 'Windows', meta: 'Desktop-App (ZIP) & unseen CLI' },
+      linux: { name: 'Linux', meta: 'Desktop-App (tar.gz) & mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Desktop-App (ZIP) & mosaic_it CLI' },
     },
   },
   cta: {

@@ -32,7 +32,7 @@ export const fr: Copy = {
     title: 'Conçu pour un masquage rapide et vérifiable.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Détection rapide et sobre sur ANE / GPU',
         description:
           'Les poids FP16 légers intégrés s’exécutent sur l’Apple Neural Engine (ANE / NPU via CoreML) et le GPU mobile Android (LiteRT) pour une inférence en quelques millisecondes, économe en batterie : 18 classes de données personnelles et visages YuNet détectés sans OCR, dictionnaires ni regex.',
@@ -63,9 +63,9 @@ export const fr: Copy = {
       },
       {
         tag: 'Cœur Rust + CLI',
-        title: 'CLI unseen scriptable',
+        title: 'CLI mosaic_it scriptable',
         description:
-          'Le moteur partagé unseen-core alimente l’application Flutter et une CLI autonome dédiée au masquage par lot et à la vérification BLAKE3 des modèles.',
+          'Le moteur partagé MosaicIt alimente l’application Flutter et une CLI autonome dédiée au masquage par lot et à la vérification BLAKE3 des modèles.',
       },
     ],
     classesTitle: '19 classes prises en charge',
@@ -92,7 +92,7 @@ export const fr: Copy = {
       {
         area: 'Traitement d’image',
         detail:
-          'La détection, l’orientation EXIF et l’écrasement des pixels s’exécutent localement en Rust (unseen-core) via FFI.',
+          'La détection, l’orientation EXIF et l’écrasement des pixels s’exécutent localement en Rust via FFI.',
       },
       {
         area: 'Irréversibilité du masquage',
@@ -116,7 +116,7 @@ export const fr: Copy = {
     currentBadge: 'Plateforme actuelle',
     releasesAction: 'Versions GitHub',
     sourceAction: 'Compiler depuis les sources',
-    cliPrompt: '# Compiler la CLI Rust (unseen)',
+    cliPrompt: '# Compiler la CLI Rust (mosaic_it)',
     appPrompt: '# Lancer l’application Flutter depuis les sources',
     copy: 'Copier',
     copied: 'Copié',
@@ -124,8 +124,8 @@ export const fr: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Zéro permission en release' },
-      linux: { name: 'Linux', meta: 'App bureau (tar.gz) & unseen CLI' },
-      windows: { name: 'Windows', meta: 'App bureau (ZIP) & unseen CLI' },
+      linux: { name: 'Linux', meta: 'App bureau (tar.gz) & mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'App bureau (ZIP) & mosaic_it CLI' },
     },
   },
   cta: {

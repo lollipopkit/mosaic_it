@@ -32,7 +32,7 @@ export const ru: Copy = {
     title: 'Создано для быстрого и проверяемого скрытия данных.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Быстрое и энергоэффективное распознавание на ANE / GPU',
         description:
           'Встроенные лёгкие веса FP16 работают на Apple Neural Engine (ANE / NPU через CoreML) и мобильном GPU Android (LiteRT), обеспечивая миллисекундный и экономичный инференс: 18 классов персональных данных и лица YuNet определяются напрямую без OCR, словарей и регулярных выражений.',
@@ -63,9 +63,9 @@ export const ru: Copy = {
       },
       {
         tag: 'Ядро Rust + CLI',
-        title: 'Скриптуемый CLI unseen',
+        title: 'Скриптуемый CLI mosaic_it',
         description:
-          'Общий движок unseen-core лежит в основе приложения Flutter и автономной утилиты CLI для пакетной обработки и проверки моделей по BLAKE3.',
+          'Общий движок MosaicIt лежит в основе приложения Flutter и автономной утилиты CLI для пакетной обработки и проверки моделей по BLAKE3.',
       },
     ],
     classesTitle: '19 поддерживаемых классов',
@@ -92,7 +92,7 @@ export const ru: Copy = {
       {
         area: 'Обработка изображений',
         detail:
-          'Обнаружение областей, обработка ориентации EXIF и перезапись пикселей выполняются локально на Rust (unseen-core) через FFI.',
+          'Обнаружение областей, обработка ориентации EXIF и перезапись пикселей выполняются локально на Rust через FFI.',
       },
       {
         area: 'Необратимость скрытия',
@@ -116,7 +116,7 @@ export const ru: Copy = {
     currentBadge: 'Текущая платформа',
     releasesAction: 'Релизы GitHub',
     sourceAction: 'Собрать из исходников',
-    cliPrompt: '# Собрать Rust CLI (unseen)',
+    cliPrompt: '# Собрать Rust CLI (mosaic_it)',
     appPrompt: '# Запустить приложение Flutter из исходников',
     copy: 'Копировать',
     copied: 'Скопировано',
@@ -124,8 +124,8 @@ export const ru: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Без разрешений в релизе' },
-      linux: { name: 'Linux', meta: 'Десктопное приложение (tar.gz) и unseen CLI' },
-      windows: { name: 'Windows', meta: 'Десктопное приложение (ZIP) и unseen CLI' },
+      linux: { name: 'Linux', meta: 'Десктопное приложение (tar.gz) и mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Десктопное приложение (ZIP) и mosaic_it CLI' },
     },
   },
   cta: {

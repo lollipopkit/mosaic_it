@@ -26,14 +26,17 @@ Future<void> main() async {
   ThemeHost.init(
     ThemeHost(
       store: () => SettingStore.instance,
-      appName: _appName,
+      appName: _displayName,
       icons: ThemeIcons(),
     ),
   );
   runApp(const UnseenApp());
 }
 
+// Keep legacy Paths.init directory name ('Unseen') so existing desktop users'
+// imported fonts and theme packages stay intact.
 const _appName = 'Unseen';
+const _displayName = 'MosaicIt';
 
 /// Localization delegates for [UnseenApp], including `material_ui`'s own
 /// [GlobalMaterialLocalizations] alongside the generated app strings.

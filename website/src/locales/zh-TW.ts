@@ -32,7 +32,7 @@ export const zhTW: Copy = {
     title: '快速、可驗證的本機打碼流程。',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU 低功耗高速偵測',
         description:
           '內建輕量 FP16 視覺模型，在 Apple 端執行於神經網路引擎（ANE / NPU，CoreML）、在 Android 端執行於行動端 GPU（LiteRT），毫秒級回應且省電；直接偵測 18 類隱私區域與 YuNet 人臉，無需 OCR 或傳統詞庫與正規表示式比對。',
@@ -61,8 +61,8 @@ export const zhTW: Copy = {
       },
       {
         tag: 'Rust 核心 + CLI',
-        title: '可腳本化的 unseen CLI',
-        description: '與行動端共用 unseen-core 引擎，提供獨立命令列工具進行批次打碼與 BLAKE3 模型驗證。',
+        title: '可腳本化的 mosaic_it CLI',
+        description: '與行動端共用 MosaicIt 引擎，提供獨立命令列工具進行批次打碼與 BLAKE3 模型驗證。',
       },
     ],
     classesTitle: '支援 19 類敏感目標',
@@ -88,7 +88,7 @@ export const zhTW: Copy = {
     rows: [
       {
         area: '影像處理',
-        detail: '偵測、EXIF 方向校正與像素覆寫全部在本機 Rust（unseen-core）經 FFI 執行。',
+        detail: '偵測、EXIF 方向校正與像素覆寫全部在本機 Rust 經 FFI 執行。',
       },
       {
         area: '打碼不可逆性',
@@ -110,7 +110,7 @@ export const zhTW: Copy = {
     currentBadge: '目前平台',
     releasesAction: 'GitHub Releases',
     sourceAction: '由原始碼建置',
-    cliPrompt: '# 建置 Rust 命令列工具（unseen）',
+    cliPrompt: '# 建置 Rust 命令列工具（mosaic_it）',
     appPrompt: '# 由原始碼執行 Flutter 應用程式',
     copy: '複製',
     copied: '已複製',
@@ -118,8 +118,8 @@ export const zhTW: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Release 零權限清單' },
-      linux: { name: 'Linux', meta: '桌面應用程式（tar.gz）與 unseen CLI' },
-      windows: { name: 'Windows', meta: '桌面應用程式（ZIP）與 unseen CLI' },
+      linux: { name: 'Linux', meta: '桌面應用程式（tar.gz）與 mosaic_it CLI' },
+      windows: { name: 'Windows', meta: '桌面應用程式（ZIP）與 mosaic_it CLI' },
     },
   },
   cta: {

@@ -572,7 +572,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · روی دستگاه';
+    return 'MosaicIt $version · روی دستگاه';
   }
 
   @override

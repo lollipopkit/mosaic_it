@@ -148,7 +148,7 @@
   "introOfflineBody": "O MosaicIt não possui código de rede nem solicita permissão de rede. O detector está integrado ao app e as imagens nunca saem do dispositivo.",
   "introNoNetPermTitle": "Sem permissões de rede",
   "introBundledModelTitle": "Modelo integrado no dispositivo",
-  "introBundledModelBody": "unseen-det {version} · integrado",
+  "introBundledModelBody": "MosaicIt {version} · integrado",
   "resetBundledModel": "Usar modelo integrado",
   "reviewIntro": "Ver introdução novamente",
   "feedbackOpenWeb": "Abrir formulário web",

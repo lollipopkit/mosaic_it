@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt не содержит сетевого кода и не запрашивает сетевых разрешений. Модель встроена в приложение, а изображения не покидают устройство.",
   "introNoNetPermTitle": "Без сетевых разрешений",
   "introBundledModelTitle": "Встроенная локальная модель",
-  "introBundledModelBody": "unseen-det {version} · встроена",
+  "introBundledModelBody": "MosaicIt {version} · встроена",
   "resetBundledModel": "Использовать встроенную модель",
   "reviewIntro": "Показать введение снова",
   "feedbackOpenWeb": "Открыть веб-форму",

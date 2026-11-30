@@ -548,7 +548,7 @@
   "introOfflineBody": "MosaicIt contains no networking code and requests no network permission. The detector is bundled inside the app, and images never leave your device.",
   "introNoNetPermTitle": "Zero network permissions",
   "introBundledModelTitle": "Bundled on-device model",
-  "introBundledModelBody": "unseen-det {version} · on-device",
+  "introBundledModelBody": "MosaicIt {version} · on-device",
   "@introBundledModelBody": {
     "placeholders": {
       "version": {

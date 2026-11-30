@@ -1018,7 +1018,7 @@ abstract class AppLocalizations {
   /// No description provided for @introBundledModelBody.
   ///
   /// In en, this message translates to:
-  /// **'unseen-det {version} · on-device'**
+  /// **'MosaicIt {version} · on-device'**
   String introBundledModelBody(String version);
 
   /// No description provided for @resetBundledModel.

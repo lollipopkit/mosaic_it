@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt enthält keinen Netzwerkcode und fordert keine Netzwerkberechtigung an. Das Erkennungsmodell ist integriert; Bilder verlassen das Gerät nie.",
   "introNoNetPermTitle": "Keine Netzwerkberechtigungen",
   "introBundledModelTitle": "Integriertes On-Device-Modell",
-  "introBundledModelBody": "unseen-det {version} · lokal integriert",
+  "introBundledModelBody": "MosaicIt {version} · lokal integriert",
   "resetBundledModel": "Integriertes Modell verwenden",
   "reviewIntro": "Einführung erneut anzeigen",
   "feedbackOpenWeb": "Im Browser senden",

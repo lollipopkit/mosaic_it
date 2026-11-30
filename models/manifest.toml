@@ -1,6 +1,6 @@
 # Model releases pinned by BLAKE3. Weights are not committed. Check files with
-#   unseen models verify <model.onnx>...
-# and add entries with `unseen models hash`. The sidecar (<file>.json) holds the
+#   mosaic_it models verify <model.onnx>...
+# and add entries with `mosaic_it models hash`. The sidecar (<file>.json) holds the
 # classes and thresholds, so updating it changes its hash.
 #
 # `models/publish.sh` uploads an entry's files to its `url` and this file,

@@ -7,7 +7,7 @@
 #   app/tool/bundle-model.sh <tiled|litert> <dest_dir>
 #
 # Resolution order (offline-first):
-#   1. $UNSEEN_MODEL_DIR/<file> (and .json) if set and hash-verified
+#   1. $MOSAIC_IT_MODEL_DIR/$file (or legacy $UNSEEN_MODEL_DIR) if set and hash-verified
 #   2. Cached download in app/.dart_tool/unseen-models/<version>/
 #   3. Download from the manifest's `url` (build-time only; verified by BLAKE3)
 set -euo pipefail
@@ -75,12 +75,12 @@ verify_pair() {
     [ "$got_m" = "$blake3" ] && [ "$got_s" = "$sidecar_blake3" ]
     return $?
   fi
-  # Fallback to unseen-cli verify, requiring exact version and variant match.
-  local cli="$repo_dir/target/release/unseen" out
+  # Fallback to mosaic_it CLI verify, requiring exact version and variant match.
+  local cli="$repo_dir/target/release/mosaic_it" out
   if [ -x "$cli" ]; then
     out=$("$cli" models verify --manifest "$manifest" "$m" 2>&1) || return 1
   else
-    out=$(cargo run --manifest-path "$repo_dir/Cargo.toml" -q --release -p unseen-cli -- \
+    out=$(cargo run --manifest-path "$repo_dir/Cargo.toml" -q --release -p mosaic_it -- \
       models verify --manifest "$manifest" "$m" 2>&1) || return 1
   fi
   grep -qF "(unseen-det $version $variant)" <<< "$out"
@@ -100,8 +100,10 @@ if [ -f "$dest/bundled.stamp" ] && [ "$(cat "$dest/bundled.stamp")" = "$stamp_co
 fi
 
 src_model=""
-if [ -n "${UNSEEN_MODEL_DIR:-}" ] && verify_pair "$UNSEEN_MODEL_DIR/$file"; then
-  src_model="$UNSEEN_MODEL_DIR/$file"
+# TODO: remove UNSEEN_MODEL_DIR fallback after migration.
+model_dir="${MOSAIC_IT_MODEL_DIR:-${UNSEEN_MODEL_DIR:-}}"
+if [ -n "$model_dir" ] && verify_pair "$model_dir/$file"; then
+  src_model="$model_dir/$file"
 else
   cache_dir="$cache_root/$version"
   mkdir -p "$cache_dir"

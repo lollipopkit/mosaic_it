@@ -32,7 +32,7 @@ export const nl: Copy = {
     title: 'Gemaakt voor snel en controleerbaar anonimiseren.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Snelle, energiezuinige ANE-/GPU-detectie',
         description:
           'Meegeleverde lichte FP16-gewichten draaien op de Apple Neural Engine (ANE / NPU via CoreML) en mobiele Android-GPU (LiteRT) voor energiezuinige detectie in milliseconden: 18 klassen persoonsgegevens plus YuNet-gezichten zonder OCR of woordenlijst-/regex-matching.',
@@ -63,9 +63,9 @@ export const nl: Copy = {
       },
       {
         tag: 'Rust-kern + CLI',
-        title: 'Scriptbare unseen CLI',
+        title: 'Scriptbare mosaic_it CLI',
         description:
-          'De gedeelde unseen-core-engine drijft zowel de Flutter-app als een zelfstandige CLI aan voor batchverwerking en BLAKE3-modelverificatie.',
+          'De gedeelde MosaicIt-engine drijft zowel de Flutter-app als een zelfstandige CLI aan voor batchverwerking en BLAKE3-modelverificatie.',
       },
     ],
     classesTitle: '19 ondersteunde klassen',
@@ -92,7 +92,7 @@ export const nl: Copy = {
       {
         area: 'Beeldverwerking',
         detail:
-          'Detectie, EXIF-oriëntatie en pixeloverschrijving draaien lokaal in Rust (unseen-core) via FFI.',
+          'Detectie, EXIF-oriëntatie en pixeloverschrijving draaien lokaal in Rust via FFI.',
       },
       {
         area: 'Onomkeerbaarheid',
@@ -116,7 +116,7 @@ export const nl: Copy = {
     currentBadge: 'Huidig platform',
     releasesAction: 'GitHub Releases',
     sourceAction: 'Bouwen uit broncode',
-    cliPrompt: '# Bouw de Rust CLI (unseen)',
+    cliPrompt: '# Bouw de Rust CLI (mosaic_it)',
     appPrompt: '# Start de Flutter-app vanuit de broncode',
     copy: 'Kopiëren',
     copied: 'Gekopieerd',
@@ -124,8 +124,8 @@ export const nl: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Nul release-machtigingen' },
-      linux: { name: 'Linux', meta: 'Desktop-app (tar.gz) & unseen CLI' },
-      windows: { name: 'Windows', meta: 'Desktop-app (ZIP) & unseen CLI' },
+      linux: { name: 'Linux', meta: 'Desktop-app (tar.gz) & mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Desktop-app (ZIP) & mosaic_it CLI' },
     },
   },
   cta: {

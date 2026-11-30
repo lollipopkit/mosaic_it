@@ -562,7 +562,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · op het apparaat';
+    return 'MosaicIt $version · op het apparaat';
   }
 
   @override

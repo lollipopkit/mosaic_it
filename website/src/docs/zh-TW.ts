@@ -117,7 +117,7 @@ export const docsZhTW: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'MosaicIt 內建輕量 FP16 視覺神經網路偵測器（unseen-det 0.6.0），直接從影像像素定位敏感區域，無需 OCR，也不依賴傳統詞庫或正規表示式比對。',
+          text: 'MosaicIt 內建輕量 FP16 視覺神經網路偵測器（MosaicIt 0.6.0），直接從影像像素定位敏感區域，無需 OCR，也不依賴傳統詞庫或正規表示式比對。',
         },
         { kind: 'h3', text: '端側硬體加速與省電表現' },
         {
@@ -132,7 +132,7 @@ export const docsZhTW: DocsBundle = {
         { kind: 'h3', text: '支援偵測的 19 類目標' },
         {
           kind: 'p',
-          text: 'unseen-det 0.6.0 涵蓋 18 類截圖與文件隱私目標，並內建 YuNet 進行人臉偵測：',
+          text: 'MosaicIt 0.6.0 涵蓋 18 類截圖與文件隱私目標，並內建 YuNet 進行人臉偵測：',
         },
         {
           kind: 'code',
@@ -157,35 +157,35 @@ export const docsZhTW: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: '獨立命令列工具 unseen 與用戶端共用 unseen-core 引擎，適合腳本化偵測、批次打碼、效能測試與模型校驗。',
+          text: '獨立命令列工具 mosaic_it 與用戶端共用 MosaicIt Rust 引擎，適合腳本化偵測、批次打碼、效能測試與模型校驗。',
         },
         { kind: 'h3', text: '安裝或從原始碼建置' },
         {
           kind: 'p',
-          text: '可直接從 GitHub Releases 下載適用於 macOS、Linux 或 Windows 的預編譯 unseen_vX.Y.Z_* 封存檔，或從原始碼建置：',
+          text: '可直接從 GitHub Releases 下載適用於 macOS、Linux 或 Windows 的預編譯 mosaic_it_vX.Y.Z_* 封存檔，或從原始碼建置：',
         },
         {
           kind: 'code',
           label: '從原始碼建置',
-          code: 'git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it\ncd mosaic_it\ncargo build --release -p unseen-cli\n# macOS 啟用 CoreML / ANE 硬體加速：\ncargo build --release -p unseen-cli --features coreml',
+          code: 'git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it\ncd mosaic_it\ncargo build --release -p mosaic_it\n# macOS 啟用 CoreML / ANE 硬體加速：\ncargo build --release -p mosaic_it --features coreml',
         },
         { kind: 'h3', text: '偵測並輸出 JSON / JSONL' },
         {
           kind: 'code',
-          label: 'unseen detect',
-          code: '# 單圖 JSON 輸出（啟用內建 YuNet 人臉偵測）\nunseen detect --model unseen-det-tile.onnx --faces screenshot.png\n\n# 批次截圖串流 JSONL 輸出\nunseen detect --model unseen-det-tile.onnx --jsonl *.png',
+          label: 'mosaic_it detect',
+          code: '# 單圖 JSON 輸出（啟用內建 YuNet 人臉偵測）\nmosaic_it detect --model unseen-det-tile.onnx --faces screenshot.png\n\n# 批次截圖串流 JSONL 輸出\nmosaic_it detect --model unseen-det-tile.onnx --jsonl *.png',
         },
         { kind: 'h3', text: '批次打碼匯出' },
         {
           kind: 'code',
-          label: 'unseen redact',
-          code: '# 預設純黑遮蔽並執行匯出自檢\nunseen redact --model unseen-det-tile.onnx --faces input.png output.png\n\n# 指定打碼樣式（solid / surround / blocks / tinted / noise）與外擴邊距\nunseen redact --model unseen-det-tile.onnx --style surround --pad 6 input.png output.png\nunseen redact --model unseen-det-tile.onnx --style solid --color 1A1418 input.png output.png',
+          label: 'mosaic_it redact',
+          code: '# 預設純黑遮蔽並執行匯出自檢\nmosaic_it redact --model unseen-det-tile.onnx --faces input.png output.png\n\n# 指定打碼樣式（solid / surround / blocks / tinted / noise）與外擴邊距\nmosaic_it redact --model unseen-det-tile.onnx --style surround --pad 6 input.png output.png\nmosaic_it redact --model unseen-det-tile.onnx --style solid --color 1A1418 input.png output.png',
         },
         { kind: 'h3', text: '驗證模型雜湊與測速' },
         {
           kind: 'code',
           label: 'Verify & Bench',
-          code: 'unseen models verify unseen-det-tile.onnx unseen-det.tflite\nunseen bench --model unseen-det-tile.onnx --runs 20 screenshot.png',
+          code: 'mosaic_it models verify unseen-det-tile.onnx unseen-det.tflite\nmosaic_it bench --model unseen-det-tile.onnx --runs 20 screenshot.png',
         },
       ],
     },

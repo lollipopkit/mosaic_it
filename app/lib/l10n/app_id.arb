@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt tidak memiliki kode jaringan dan tidak meminta izin jaringan. Detektor terpasang di dalam aplikasi, sehingga gambar tidak pernah meninggalkan perangkat Anda.",
   "introNoNetPermTitle": "Tanpa izin jaringan",
   "introBundledModelTitle": "Model bawaan di perangkat",
-  "introBundledModelBody": "unseen-det {version} · di perangkat",
+  "introBundledModelBody": "MosaicIt {version} · di perangkat",
   "resetBundledModel": "Gunakan model bawaan",
   "reviewIntro": "Tampilkan pengenalan lagi",
   "feedbackOpenWeb": "Buka formulir web",

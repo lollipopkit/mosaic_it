@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt هیچ کد شبکه‌ای ندارد و هیچ مجوز شبکه‌ای درخواست نمی‌کند. تشخیص‌دهنده در داخل برنامه تعبیه شده است و تصاویر هرگز دستگاه شما را ترک نمی‌کنند.",
   "introNoNetPermTitle": "صفر مجوز شبکه",
   "introBundledModelTitle": "مدل داخلی روی دستگاه",
-  "introBundledModelBody": "unseen-det {version} · روی دستگاه",
+  "introBundledModelBody": "MosaicIt {version} · روی دستگاه",
   "resetBundledModel": "استفاده از مدل داخلی",
   "reviewIntro": "نمایش دوباره معرفی",
   "feedbackOpenWeb": "باز کردن فرم وب",

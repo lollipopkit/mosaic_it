@@ -32,7 +32,7 @@ export const es: Copy = {
     title: 'Pensado para ocultar datos de forma rápida y verificable.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Detección rápida y eficiente en ANE / GPU',
         description:
           'Los pesos FP16 ligeros integrados se ejecutan en Apple Neural Engine (ANE / NPU vía CoreML) y en la GPU móvil de Android (LiteRT) para inferencia en milisegundos con bajo consumo: detectan 18 clases de datos personales y rostros YuNet sin OCR, diccionarios ni expresiones regulares.',
@@ -63,9 +63,9 @@ export const es: Copy = {
       },
       {
         tag: 'Núcleo Rust + CLI',
-        title: 'CLI unseen automatizable',
+        title: 'CLI mosaic_it automatizable',
         description:
-          'El motor compartido unseen-core impulsa tanto la app de Flutter como una CLI independiente para ocultar lotes y verificar modelos con BLAKE3.',
+          'El motor compartido MosaicIt impulsa tanto la app de Flutter como una CLI independiente para ocultar lotes y verificar modelos con BLAKE3.',
       },
     ],
     classesTitle: '19 clases compatibles',
@@ -92,7 +92,7 @@ export const es: Copy = {
       {
         area: 'Procesamiento de imágenes',
         detail:
-          'La detección, la orientación EXIF y la sobrescritura de píxeles se ejecutan localmente en Rust (unseen-core) mediante FFI.',
+          'La detección, la orientación EXIF y la sobrescritura de píxeles se ejecutan localmente en Rust mediante FFI.',
       },
       {
         area: 'Irreversibilidad del ocultado',
@@ -116,7 +116,7 @@ export const es: Copy = {
     currentBadge: 'Plataforma actual',
     releasesAction: 'Lanzamientos en GitHub',
     sourceAction: 'Compilar desde fuente',
-    cliPrompt: '# Compilar la CLI en Rust (unseen)',
+    cliPrompt: '# Compilar la CLI en Rust (mosaic_it)',
     appPrompt: '# Ejecutar la app de Flutter desde el código fuente',
     copy: 'Copiar',
     copied: 'Copiado',
@@ -124,8 +124,8 @@ export const es: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Cero permisos en lanzamiento' },
-      linux: { name: 'Linux', meta: 'App de escritorio (tar.gz) y unseen CLI' },
-      windows: { name: 'Windows', meta: 'App de escritorio (ZIP) y unseen CLI' },
+      linux: { name: 'Linux', meta: 'App de escritorio (tar.gz) y mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'App de escritorio (ZIP) y mosaic_it CLI' },
     },
   },
   cta: {

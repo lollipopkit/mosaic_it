@@ -32,7 +32,7 @@ export const zhCN: Copy = {
     title: '快速、可验证的本地打码工作流。',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU 低功耗高速检测',
         description:
           '内置轻量 FP16 视觉模型，在 Apple 端运行于神经网络引擎（ANE / NPU，CoreML）、在 Android 端运行于移动端 GPU（LiteRT），毫秒级响应且省电；直接识别 18 类隐私区域与 YuNet 人脸，不依赖 OCR 或传统词库与正则匹配。',
@@ -63,9 +63,9 @@ export const zhCN: Copy = {
       },
       {
         tag: 'Rust 核心 + CLI',
-        title: '可脚本化的 unseen CLI',
+        title: '可脚本化的 mosaic_it CLI',
         description:
-          '与移动端共用 unseen-core 引擎，提供独立命令行工具用于批量打码与 BLAKE3 模型校验。',
+          '与移动端共用 MosaicIt 引擎，提供独立命令行工具用于批量打码与 BLAKE3 模型校验。',
       },
     ],
     classesTitle: '支持 19 类敏感目标',
@@ -91,7 +91,7 @@ export const zhCN: Copy = {
     rows: [
       {
         area: '图像处理',
-        detail: '检测、EXIF 方向校正与像素覆写全部在本地 Rust（unseen-core）经 FFI 执行。',
+        detail: '检测、EXIF 方向校正与像素覆写全部在本地 Rust 经 FFI 执行。',
       },
       {
         area: '打码不可逆性',
@@ -113,7 +113,7 @@ export const zhCN: Copy = {
     currentBadge: '当前平台',
     releasesAction: 'GitHub Releases',
     sourceAction: '从源码构建',
-    cliPrompt: '# 构建 Rust 命令行工具（unseen）',
+    cliPrompt: '# 构建 Rust 命令行工具（mosaic_it）',
     appPrompt: '# 从源码运行 Flutter 应用',
     copy: '复制',
     copied: '已复制',
@@ -121,8 +121,8 @@ export const zhCN: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Release 零权限清单' },
-      linux: { name: 'Linux', meta: '桌面应用（tar.gz）与 unseen CLI' },
-      windows: { name: 'Windows', meta: '桌面应用（ZIP）与 unseen CLI' },
+      linux: { name: 'Linux', meta: '桌面应用（tar.gz）与 mosaic_it CLI' },
+      windows: { name: 'Windows', meta: '桌面应用（ZIP）与 mosaic_it CLI' },
     },
   },
   cta: {

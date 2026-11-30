@@ -32,7 +32,7 @@ export const pt: Copy = {
     title: 'Feito para ocultação rápida e verificável.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Detecção rápida e econômica em ANE / GPU',
         description:
           'Os pesos FP16 leves integrados rodam no Apple Neural Engine (ANE / NPU via CoreML) e na GPU móvel do Android (LiteRT) para inferência em milissegundos com baixo consumo de bateria: detectam 18 classes de dados pessoais e rostos YuNet sem OCR, dicionários ou regex.',
@@ -63,9 +63,9 @@ export const pt: Copy = {
       },
       {
         tag: 'Núcleo Rust + CLI',
-        title: 'CLI unseen programável',
+        title: 'CLI mosaic_it programável',
         description:
-          'O motor compartilhado unseen-core equipa tanto o app Flutter quanto uma CLI independente para ocultação em lote e verificação BLAKE3 de modelos.',
+          'O motor compartilhado MosaicIt equipa tanto o app Flutter quanto uma CLI independente para ocultação em lote e verificação BLAKE3 de modelos.',
       },
     ],
     classesTitle: '19 classes suportadas',
@@ -92,7 +92,7 @@ export const pt: Copy = {
       {
         area: 'Processamento de imagens',
         detail:
-          'Detecção, orientação EXIF e sobrescrita de pixels rodam localmente em Rust (unseen-core) via FFI.',
+          'Detecção, orientação EXIF e sobrescrita de pixels rodam localmente em Rust via FFI.',
       },
       {
         area: 'Irreversibilidade da ocultação',
@@ -116,7 +116,7 @@ export const pt: Copy = {
     currentBadge: 'Plataforma atual',
     releasesAction: 'Lançamentos no GitHub',
     sourceAction: 'Compilar do código-fonte',
-    cliPrompt: '# Compilar a CLI em Rust (unseen)',
+    cliPrompt: '# Compilar a CLI em Rust (mosaic_it)',
     appPrompt: '# Executar o app Flutter a partir do código-fonte',
     copy: 'Copiar',
     copied: 'Copiado',
@@ -124,8 +124,8 @@ export const pt: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Zero permissões em release' },
-      linux: { name: 'Linux', meta: 'App desktop (tar.gz) e unseen CLI' },
-      windows: { name: 'Windows', meta: 'App desktop (ZIP) e unseen CLI' },
+      linux: { name: 'Linux', meta: 'App desktop (tar.gz) e mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'App desktop (ZIP) e mosaic_it CLI' },
     },
   },
   cta: {

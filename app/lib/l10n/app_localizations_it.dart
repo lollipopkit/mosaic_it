@@ -578,7 +578,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · integrato';
+    return 'MosaicIt $version · integrato';
   }
 
   @override

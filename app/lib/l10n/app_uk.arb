@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt не містить мережевого коду й не запитує дозволів на мережу. Детектор вбудовано в додаток, а зображення ніколи не залишають ваш пристрій.",
   "introNoNetPermTitle": "Жодних мережевих дозволів",
   "introBundledModelTitle": "Вбудована модель на пристрої",
-  "introBundledModelBody": "unseen-det {version} · на пристрої",
+  "introBundledModelBody": "MosaicIt {version} · на пристрої",
   "resetBundledModel": "Використати вбудовану модель",
   "reviewIntro": "Показати вступ знову",
   "feedbackOpenWeb": "Відкрити вебформу",

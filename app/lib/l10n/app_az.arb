@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt heç bir şəbəkə kodu ehtiva etmir və şəbəkə icazəsi istəmir. Aşkarlayıcı tətbiqin daxilinə quraşdırılıb, şəkillər heç vaxt cihazınızı tərk etmir.",
   "introNoNetPermTitle": "Sıfır şəbəkə icazəsi",
   "introBundledModelTitle": "Cihazdaxili daxili model",
-  "introBundledModelBody": "unseen-det {version} · cihazda",
+  "introBundledModelBody": "MosaicIt {version} · cihazda",
   "resetBundledModel": "Daxili modeli istifadə et",
   "reviewIntro": "Tanıtımı yenidən göstər",
   "feedbackOpenWeb": "Veb-formanı aç",

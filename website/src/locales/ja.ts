@@ -32,7 +32,7 @@ export const ja: Copy = {
     title: '高速で検証可能なローカル遮蔽。',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU 対応の省電力・高速検出',
         description:
           '同梱の軽量 FP16 モデルを Apple Neural Engine（ANE / NPU・CoreML）と Android モバイル GPU（LiteRT）で実行し、省電力かつミリ秒単位で推論。OCR や辞書・正規表現マッチングに頼らず 18 クラスの PII と YuNet の顔領域を直接検出します。',
@@ -61,8 +61,8 @@ export const ja: Copy = {
       },
       {
         tag: 'Rust コア + CLI',
-        title: 'unseen CLI',
-        description: 'アプリと共通の unseen-core エンジンを用いた CLI で、バッチ遮蔽や BLAKE3 モデル検証を実行できます。',
+        title: 'mosaic_it CLI',
+        description: 'アプリと共通の MosaicIt エンジンを用いた CLI で、バッチ遮蔽や BLAKE3 モデル検証を実行できます。',
       },
     ],
     classesTitle: '19 クラスの検出対象',
@@ -88,7 +88,7 @@ export const ja: Copy = {
     rows: [
       {
         area: '画像処理',
-        detail: '検出・EXIF 回転補正・ピクセル上書きはすべてローカルの Rust（unseen-core）経由で実行。',
+        detail: '検出・EXIF 回転補正・ピクセル上書きはすべてローカルの Rust 経由で実行。',
       },
       {
         area: '遮蔽の不可逆性',
@@ -110,7 +110,7 @@ export const ja: Copy = {
     currentBadge: '現在のプラットフォーム',
     releasesAction: 'GitHub Releases',
     sourceAction: 'ソースからビルド',
-    cliPrompt: '# Rust CLI（unseen）をビルド',
+    cliPrompt: '# Rust CLI（mosaic_it）をビルド',
     appPrompt: '# ソースから Flutter アプリを実行',
     copy: 'コピー',
     copied: 'コピー済み',
@@ -118,8 +118,8 @@ export const ja: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · リリース権限ゼロ' },
-      linux: { name: 'Linux', meta: 'デスクトップアプリ（tar.gz）・unseen CLI' },
-      windows: { name: 'Windows', meta: 'デスクトップアプリ（ZIP）・unseen CLI' },
+      linux: { name: 'Linux', meta: 'デスクトップアプリ（tar.gz）・mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'デスクトップアプリ（ZIP）・mosaic_it CLI' },
     },
   },
   cta: {

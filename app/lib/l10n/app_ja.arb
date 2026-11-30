@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt には通信コードがなく、ネットワーク権限も要求しません。検出モデルはアプリに内蔵されており、画像は端末外に送信されません。",
   "introNoNetPermTitle": "ネットワーク権限ゼロ",
   "introBundledModelTitle": "内蔵オンデバイスモデル",
-  "introBundledModelBody": "unseen-det {version} · 端末内蔵",
+  "introBundledModelBody": "MosaicIt {version} · 端末内蔵",
   "resetBundledModel": "内蔵モデルに戻す",
   "reviewIntro": "イントロをもう一度見る",
   "feedbackOpenWeb": "ブラウザで送信",

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Runs the real `unseen` CLI against the fake chat screenshot and renders its
+# Runs the real `mosaic_it` CLI against the fake chat screenshot and renders its
 # actual terminal output to a 1200x844 PNG for the website's CLI feature tour.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
-bin=${UNSEEN_BIN:-$repo/target/release/unseen}
-model=${UNSEEN_MODEL:-$repo/app/build/macos/Build/Products/Release/MosaicIt.app/Contents/Resources/models/unseen-det-tile.onnx}
+bin=${MOSAIC_IT_BIN:-$repo/target/release/mosaic_it}
+model=${MOSAIC_IT_MODEL:-$repo/app/build/macos/Build/Products/Release/MosaicIt.app/Contents/Resources/models/unseen-det-tile.onnx}
 chrome=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
 out="$here/out/shots/cli.png"
 mkdir -p "$(dirname "$out")"
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/unseen-cli-shot.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mosaic_it-cli-shot.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 # Copy model + sidecar + fake screenshot into temp workdir so paths stay clean.
@@ -81,16 +81,16 @@ pre {{
 </style></head><body>
 <div class="bar">
   <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-  <span class="title">unseen — zsh</span>
+  <span class="title">mosaic_it — zsh</span>
 </div>
-<pre><span class="p">$</span> <span class="cmd">unseen models verify</span> <span class="flag">unseen-det-tile.onnx</span>
+<pre><span class="p">$</span> <span class="cmd">mosaic_it models verify</span> <span class="flag">unseen-det-tile.onnx</span>
 <span class="ok">{html.escape(verify_out.strip())}</span>
 
-<span class="p">$</span> <span class="cmd">unseen detect</span> <span class="flag">--model unseen-det-tile.onnx chat.png</span>
+<span class="p">$</span> <span class="cmd">mosaic_it detect</span> <span class="flag">--model unseen-det-tile.onnx chat.png</span>
 <span class="meta">{html.escape(detect_summary.strip())}</span>
 {json_block}
 
-<span class="p">$</span> <span class="cmd">unseen redact</span> <span class="flag">--model unseen-det-tile.onnx --style noise chat.png chat-redacted.png</span>
+<span class="p">$</span> <span class="cmd">mosaic_it redact</span> <span class="flag">--model unseen-det-tile.onnx --style noise chat.png chat-redacted.png</span>
 <span class="ok">{html.escape(redact_out.strip())}</span></pre>
 </body></html>
 """

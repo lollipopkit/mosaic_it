@@ -581,7 +581,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · встроена';
+    return 'MosaicIt $version · встроена';
   }
 
   @override

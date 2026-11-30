@@ -32,7 +32,7 @@ export const en: Copy = {
     title: 'Built for fast, verifiable redaction.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Fast, Low-Power ANE / GPU Detection',
         description:
           'Bundled compact FP16 weights run on Apple Neural Engine (ANE / NPU via CoreML) and Android mobile GPU (LiteRT) for millisecond, battery-friendly inference—detecting 18 PII classes plus YuNet faces directly without OCR or dictionary/regex matching.',
@@ -63,9 +63,9 @@ export const en: Copy = {
       },
       {
         tag: 'Rust Core + CLI',
-        title: 'Scriptable unseen CLI',
+        title: 'Scriptable mosaic_it CLI',
         description:
-          'Shared unseen-core engine powers both the Flutter app and a standalone CLI for batch redaction and BLAKE3 model verification.',
+          'Shared MosaicIt engine powers both the Flutter app and a standalone CLI for batch redaction and BLAKE3 model verification.',
       },
     ],
     classesTitle: '19 supported classes',
@@ -92,7 +92,7 @@ export const en: Copy = {
       {
         area: 'Image processing',
         detail:
-          'Detection, EXIF orientation handling, and pixel redaction execute locally in Rust (unseen-core) via FFI.',
+          'Detection, EXIF orientation handling, and pixel redaction execute locally in Rust via FFI.',
       },
       {
         area: 'Redaction irreversibility',
@@ -116,7 +116,7 @@ export const en: Copy = {
     currentBadge: 'Current platform',
     releasesAction: 'GitHub Releases',
     sourceAction: 'Build from source',
-    cliPrompt: '# Build the Rust CLI (unseen)',
+    cliPrompt: '# Build the Rust CLI (mosaic_it)',
     appPrompt: '# Run the Flutter app from source',
     copy: 'Copy',
     copied: 'Copied',
@@ -124,8 +124,8 @@ export const en: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Zero release permissions' },
-      linux: { name: 'Linux', meta: 'Desktop app (tar.gz) & unseen CLI' },
-      windows: { name: 'Windows', meta: 'Desktop app (ZIP) & unseen CLI' },
+      linux: { name: 'Linux', meta: 'Desktop app (tar.gz) & mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Desktop app (ZIP) & mosaic_it CLI' },
     },
   },
   cta: {

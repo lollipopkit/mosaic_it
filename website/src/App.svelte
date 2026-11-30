@@ -57,7 +57,7 @@
   const BUILD_COMMANDS = [
     'git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it',
     'cd mosaic_it',
-    'cargo build --release -p unseen-cli',
+    'cargo build --release -p mosaic_it',
     'cd app && flutter run -d macos',
   ].join('\n');
 
@@ -708,7 +708,7 @@
         </button>
       </div>
       <code class="command">git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it &amp;&amp; cd mosaic_it</code>
-      <code class="command">cargo build --release -p unseen-cli</code>
+      <code class="command">cargo build --release -p mosaic_it</code>
       <span class="prompt">{copy.download.appPrompt}</span>
       <code class="command">cd app &amp;&amp; flutter run -d macos</code>
     </div>

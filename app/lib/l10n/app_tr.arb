@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt hiçbir ağ kodu içermez ve ağ izni istemez. Algılayıcı uygulamanın içine gömülüdür; görseller cihazınızdan asla çıkmaz.",
   "introNoNetPermTitle": "Sıfır ağ izni",
   "introBundledModelTitle": "Cihaz içi yerleşik model",
-  "introBundledModelBody": "unseen-det {version} · cihaz içi",
+  "introBundledModelBody": "MosaicIt {version} · cihaz içi",
   "resetBundledModel": "Yerleşik modeli kullan",
   "reviewIntro": "Tanıtımı tekrar göster",
   "feedbackOpenWeb": "Web formunu aç",

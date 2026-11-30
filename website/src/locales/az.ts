@@ -32,7 +32,7 @@ export const az: Copy = {
     title: 'Sürətli və yoxlanıla bilən gizlətmə üçün yaradılıb.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU-da Sürətli və Enerjiyə Qənaətli Aşkarlama',
         description:
           'Daxili yüngül FP16 çəkiləri Apple Neural Engine (CoreML ilə ANE / NPU) və Android mobil GPU (LiteRT) üzərində işləyərək az enerji sərfiyyatı ilə millisaniyəlik sürət verir — OCR və ya lüğət/regex uyğunlaşdırması olmadan 18 şəxsi məlumat sinfini və YuNet üzlərini birbaşa aşkar edir.',
@@ -63,9 +63,9 @@ export const az: Copy = {
       },
       {
         tag: 'Rust Nüvəsi + CLI',
-        title: 'Skriptlənən unseen CLI',
+        title: 'Skriptlənən mosaic_it CLI',
         description:
-          'Ümumi unseen-core mühərriki həm Flutter tətbiqini, həm də toplu gizlətmə və BLAKE3 model yoxlaması üçün müstəqil CLI alətini işlədir.',
+          'Ümumi MosaicIt mühərriki həm Flutter tətbiqini, həm də toplu gizlətmə və BLAKE3 model yoxlaması üçün müstəqil CLI alətini işlədir.',
       },
     ],
     classesTitle: '19 dəstəklənən sinif',
@@ -92,7 +92,7 @@ export const az: Copy = {
       {
         area: 'Şəkil emalı',
         detail:
-          'Aşkarlama, EXIF istiqamətinin tənzimlənməsi və piksel gizlətməsi lokal olaraq Rust (unseen-core) daxilində FFI vasitəsilə icra olunur.',
+          'Aşkarlama, EXIF istiqamətinin tənzimlənməsi və piksel gizlətməsi lokal olaraq Rust daxilində FFI vasitəsilə icra olunur.',
       },
       {
         area: 'Gizlətmənin geri qaytarılmazlığı',
@@ -116,7 +116,7 @@ export const az: Copy = {
     currentBadge: 'Cari platforma',
     releasesAction: 'GitHub Buraxılışları',
     sourceAction: 'Mənbədən qur',
-    cliPrompt: '# Rust CLI alətini qur (unseen)',
+    cliPrompt: '# Rust CLI alətini qur (mosaic_it)',
     appPrompt: '# Flutter tətbiqini mənbə koddan işə sal',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
@@ -124,8 +124,8 @@ export const az: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Buraxılışda sıfır icazə' },
-      linux: { name: 'Linux', meta: 'Masaüstü tətbiqi (tar.gz) və unseen CLI' },
-      windows: { name: 'Windows', meta: 'Masaüstü tətbiqi (ZIP) və unseen CLI' },
+      linux: { name: 'Linux', meta: 'Masaüstü tətbiqi (tar.gz) və mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Masaüstü tətbiqi (ZIP) və mosaic_it CLI' },
     },
   },
   cta: {

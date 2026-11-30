@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt non contiene codice di rete e non richiede permessi di rete. Il modello è integrato nell’app e le immagini non lasciano mai il dispositivo.",
   "introNoNetPermTitle": "Zero permessi di rete",
   "introBundledModelTitle": "Modello integrato sul dispositivo",
-  "introBundledModelBody": "unseen-det {version} · integrato",
+  "introBundledModelBody": "MosaicIt {version} · integrato",
   "resetBundledModel": "Usa modello integrato",
   "reviewIntro": "Mostra di nuovo l’introduzione",
   "feedbackOpenWeb": "Apri modulo web",

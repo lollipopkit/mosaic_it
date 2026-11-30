@@ -556,7 +556,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · 기기 내장';
+    return 'MosaicIt $version · 기기 내장';
   }
 
   @override

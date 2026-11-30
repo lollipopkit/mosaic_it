@@ -557,7 +557,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · 端末内蔵';
+    return 'MosaicIt $version · 端末内蔵';
   }
 
   @override

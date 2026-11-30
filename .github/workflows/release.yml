@@ -16,10 +16,10 @@
 #   - Linux amd64 portable tarball (`MosaicIt_<tag>_linux_amd64.tar.gz`, ubuntu-22.04)
 #   - Windows amd64 Inno Setup installer (`MosaicIt_<tag>_windows_amd64.exe`)
 #   - Windows amd64 portable archive (`MosaicIt_<tag>_windows_amd64.zip`)
-# - CLI (`unseen`):
-#   - Linux amd64 (`unseen_<tag>_linux_amd64.tar.gz`)
-#   - macOS arm64 (`unseen_<tag>_macos_arm64.tar.gz`, with CoreML)
-#   - Windows amd64 (`unseen_<tag>_windows_amd64.zip`)
+# - CLI (`mosaic_it`):
+#   - Linux amd64 (`mosaic_it_<tag>_linux_amd64.tar.gz`)
+#   - macOS arm64 (`mosaic_it_<tag>_macos_arm64.tar.gz`, with CoreML)
+#   - Windows amd64 (`mosaic_it_<tag>_windows_amd64.zip`)
 #
 # Security model:
 # - Tag releases require `v*` tags (protected by repository Tag Ruleset: admins only).
@@ -708,13 +708,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build unseen CLI
+      - name: Build mosaic_it CLI
         shell: bash
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086
-          cargo build --release -p unseen-cli ${FEATURES}
-          "./target/release/unseen${EXT}" --help >/dev/null
+          cargo build --release -p mosaic_it ${FEATURES}
+          "./target/release/mosaic_it${EXT}" --help >/dev/null
       - name: Package CLI (tar.gz)
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -722,33 +722,33 @@ jobs:
           set -euo pipefail
           stage="$(mktemp -d)"
           trap 'rm -rf "$stage"' EXIT
-          mkdir -p "$stage/unseen" build/release
-          cp "target/release/unseen${EXT}" "$stage/unseen/"
-          cp LICENSE "$stage/unseen/"
+          mkdir -p "$stage/mosaic_it" build/release
+          cp "target/release/mosaic_it${EXT}" "$stage/mosaic_it/"
+          cp LICENSE "$stage/mosaic_it/"
           shopt -s nullglob
           for lib in target/release/libonnxruntime*.so* target/release/libonnxruntime*.dylib; do
-            cp -L "$lib" "$stage/unseen/"
+            cp -L "$lib" "$stage/mosaic_it/"
           done
-          tar -C "$stage" -czf "build/release/unseen_${TAG}_${TARGET}.tar.gz" unseen
+          tar -C "$stage" -czf "build/release/mosaic_it_${TAG}_${TARGET}.tar.gz" mosaic_it
       - name: Package CLI (zip)
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path build/release | Out-Null
-          $stage = Join-Path $env:RUNNER_TEMP "unseen-cli-stage"
+          $stage = Join-Path $env:RUNNER_TEMP "mosaic_it-cli-stage"
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-          New-Item -ItemType Directory -Force -Path "$stage\unseen" | Out-Null
-          Copy-Item "target\release\unseen.exe" "$stage\unseen\"
-          Copy-Item "LICENSE" "$stage\unseen\"
-          Get-ChildItem "target\release\onnxruntime*.dll","target\release\DirectML.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination "$stage\unseen\"
-          if (-not (Test-Path -PathType Leaf "$stage\unseen\DirectML.dll")) { throw "Missing DirectML.dll next to unseen.exe" }
-          Compress-Archive -Path "$stage\unseen" -DestinationPath "build\release\unseen_$($env:TAG)_$($env:TARGET).zip" -Force
+          New-Item -ItemType Directory -Force -Path "$stage\mosaic_it" | Out-Null
+          Copy-Item "target\release\mosaic_it.exe" "$stage\mosaic_it\"
+          Copy-Item "LICENSE" "$stage\mosaic_it\"
+          Get-ChildItem "target\release\onnxruntime*.dll","target\release\DirectML.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination "$stage\mosaic_it\"
+          if (-not (Test-Path -PathType Leaf "$stage\mosaic_it\DirectML.dll")) { throw "Missing DirectML.dll next to mosaic_it.exe" }
+          Compress-Archive -Path "$stage\mosaic_it" -DestinationPath "build\release\mosaic_it_$($env:TAG)_$($env:TARGET).zip" -Force
       - name: Upload CLI artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-cli-${{ matrix.target }}
-          path: build/release/unseen_${{ needs.check.outputs.tag }}_${{ matrix.target }}.${{ matrix.archive }}
+          path: build/release/mosaic_it_${{ needs.check.outputs.tag }}_${{ matrix.target }}.${{ matrix.archive }}
           if-no-files-found: error
           retention-days: 14
 
@@ -796,9 +796,9 @@ jobs:
             "${APP_NAME}_${TAG}_linux_amd64.tar.gz"
             "${APP_NAME}_${TAG}_windows_amd64.exe"
             "${APP_NAME}_${TAG}_windows_amd64.zip"
-            "unseen_${TAG}_linux_amd64.tar.gz"
-            "unseen_${TAG}_macos_arm64.tar.gz"
-            "unseen_${TAG}_windows_amd64.zip"
+            "mosaic_it_${TAG}_linux_amd64.tar.gz"
+            "mosaic_it_${TAG}_macos_arm64.tar.gz"
+            "mosaic_it_${TAG}_windows_amd64.zip"
           )
 
           missing=()

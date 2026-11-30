@@ -148,7 +148,7 @@
   "introOfflineBody": "MosaicIt 不包含任何網路請求程式碼，也未申請系統網路權限。偵測模型已內建於安裝包中，所有辨識與打碼皆於本機完成。",
   "introNoNetPermTitle": "零網路權限",
   "introBundledModelTitle": "偵測模型已內建",
-  "introBundledModelBody": "unseen-det {version} · 本機內建",
+  "introBundledModelBody": "MosaicIt {version} · 本機內建",
   "resetBundledModel": "恢復內建模型",
   "reviewIntro": "重新檢視介紹",
   "feedbackOpenWeb": "前往網頁提交",

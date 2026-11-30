@@ -1,5 +1,5 @@
 [package]
-name = "unseen-cli"
+name = "mosaic_it"
 description = "Command-line interface: detect and redact"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "unseen"
+name = "mosaic_it"
 path = "src/main.rs"
 
 [features]

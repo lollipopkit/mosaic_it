@@ -13,7 +13,7 @@ use unseen_infer::{OrtBackend, OrtOptions, face_detector};
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
 #[derive(Parser)]
-#[command(name = "unseen", version, about = "Detect and redact private information in images")]
+#[command(name = "mosaic_it", version, about = "Detect and redact private information in images")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -228,18 +228,21 @@ enum ModelsCmd {
         models: Vec<PathBuf>,
     },
     /// Sign the manifest for publishing: writes `<manifest>.signed`. The hex
-    /// Ed25519 secret key comes from UNSEEN_MANIFEST_KEY.
+    /// Ed25519 secret key comes from MOSAIC_IT_MANIFEST_KEY.
     Sign {
         #[arg(long, default_value = "models/manifest.toml")]
         manifest: PathBuf,
     },
-    /// Print the public key of UNSEEN_MANIFEST_KEY (unseen-core's PUBLIC_KEY).
+    /// Print the public key of MOSAIC_IT_MANIFEST_KEY.
     Pubkey,
 }
 
 /// The manifest signing key, kept out of the arguments.
 fn manifest_key() -> Result<String> {
-    std::env::var("UNSEEN_MANIFEST_KEY").context("UNSEEN_MANIFEST_KEY is not set")
+    // TODO: remove UNSEEN_MANIFEST_KEY fallback after migration.
+    std::env::var("MOSAIC_IT_MANIFEST_KEY")
+        .or_else(|_| std::env::var("UNSEEN_MANIFEST_KEY"))
+        .context("MOSAIC_IT_MANIFEST_KEY is not set")
 }
 
 /// Where a frame came from: its file stem, or its time in a video.
@@ -349,15 +352,19 @@ struct Shown<'a> {
     selection: Selection,
 }
 
-/// A `.tflite` model on LiteRT (`UNSEEN_LITERT`: the library, default found
+/// A `.tflite` model on LiteRT (`MOSAIC_IT_LITERT`: the library, default found
 /// by the loader), when built with the `litert` feature.
 #[cfg(feature = "litert")]
 fn litert(model: &Path, cpu: bool) -> Option<Result<Box<dyn unseen_core::Backend>>> {
     (model.extension()? == "tflite").then(|| {
+        // TODO: remove UNSEEN_LITERT fallback after migration.
+        let library = std::env::var_os("MOSAIC_IT_LITERT")
+            .or_else(|| std::env::var_os("UNSEEN_LITERT"))
+            .map_or_else(|| unseen_infer::LITERT_LIBRARY.into(), Into::into);
         let opts = unseen_infer::LiteRtOptions {
-            library: std::env::var_os("UNSEEN_LITERT").map_or_else(|| unseen_infer::LITERT_LIBRARY.into(), Into::into),
+            library,
             cpu_only: cpu,
-            cache_dir: dirs::cache_dir().map(|d| d.join("unseen")),
+            cache_dir: dirs::cache_dir().map(|d| d.join("mosaic_it")),
             ..Default::default()
         };
         unseen_infer::LiteRtBackend::load(model, &opts)
@@ -377,7 +384,7 @@ fn detector(model: &Path, faces: &Faces) -> Result<Detector> {
         return with_faces(Detector::new(meta, b?), faces);
     }
     let opts = OrtOptions {
-        cache_dir: dirs::cache_dir().map(|d| d.join("unseen")),
+        cache_dir: dirs::cache_dir().map(|d| d.join("mosaic_it")),
         per_shape: meta.resolution == Resolution::Pt2,
         ..Default::default()
     };
@@ -690,7 +697,7 @@ fn main() -> Result<()> {
             // Apps would reject it: they verify with the built-in key.
             anyhow::ensure!(
                 public == unseen_core::PUBLIC_KEY,
-                "UNSEEN_MANIFEST_KEY is not the key of unseen-core's PUBLIC_KEY"
+                "MOSAIC_IT_MANIFEST_KEY does not match the built-in PUBLIC_KEY"
             );
             let out = PathBuf::from(format!("{}.signed", manifest.display()));
             std::fs::write(&out, published)?;

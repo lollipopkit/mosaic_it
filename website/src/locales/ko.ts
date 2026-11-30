@@ -32,7 +32,7 @@ export const ko: Copy = {
     title: '빠르고 검증 가능한 마스킹 워크플로.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'ANE / GPU 저전력 고속 감지',
         description:
           '내장된 경량 FP16 가중치가 Apple Neural Engine(ANE / NPU, CoreML)과 Android 모바일 GPU(LiteRT)에서 실행되어 배터리 소모가 적고 밀리초 단위로 빠르게 동작합니다. OCR이나 사전·정규식 매칭 없이 18개 개인정보 유형과 YuNet 얼굴을 직접 감지합니다.',
@@ -63,9 +63,9 @@ export const ko: Copy = {
       },
       {
         tag: 'Rust 코어 + CLI',
-        title: '스크립트 가능한 unseen CLI',
+        title: '스크립트 가능한 mosaic_it CLI',
         description:
-          '공용 unseen-core 엔진이 Flutter 앱과 독립 실행형 CLI를 모두 구동해 일괄 마스킹과 BLAKE3 모델 검증을 지원합니다.',
+          '공용 MosaicIt 엔진이 Flutter 앱과 독립 실행형 CLI를 모두 구동해 일괄 마스킹과 BLAKE3 모델 검증을 지원합니다.',
       },
     ],
     classesTitle: '지원하는 19가지 유형',
@@ -92,7 +92,7 @@ export const ko: Copy = {
       {
         area: '이미지 처리',
         detail:
-          '감지, EXIF 방향 보정, 픽셀 덮어쓰기 모두 FFI를 통해 로컬 Rust(unseen-core)에서 실행됩니다.',
+          '감지, EXIF 방향 보정, 픽셀 덮어쓰기 모두 FFI를 통해 로컬 Rust에서 실행됩니다.',
       },
       {
         area: '마스킹 비가역성',
@@ -116,7 +116,7 @@ export const ko: Copy = {
     currentBadge: '현재 플랫폼',
     releasesAction: 'GitHub 릴리스',
     sourceAction: '소스에서 빌드',
-    cliPrompt: '# Rust CLI(unseen) 빌드',
+    cliPrompt: '# Rust CLI(mosaic_it) 빌드',
     appPrompt: '# 소스에서 Flutter 앱 실행',
     copy: '복사',
     copied: '복사됨',
@@ -124,8 +124,8 @@ export const ko: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · 릴리스 권한 제로' },
-      linux: { name: 'Linux', meta: '데스크톱 앱(tar.gz) 및 unseen CLI' },
-      windows: { name: 'Windows', meta: '데스크톱 앱(ZIP) 및 unseen CLI' },
+      linux: { name: 'Linux', meta: '데스크톱 앱(tar.gz) 및 mosaic_it CLI' },
+      windows: { name: 'Windows', meta: '데스크톱 앱(ZIP) 및 mosaic_it CLI' },
     },
   },
   cta: {

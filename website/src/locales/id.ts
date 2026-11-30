@@ -32,7 +32,7 @@ export const id: Copy = {
     title: 'Dirancang untuk penyensoran yang cepat dan dapat diverifikasi.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Deteksi Cepat & Hemat Daya di ANE / GPU',
         description:
           'Bobot FP16 ringan yang dibundel berjalan di Apple Neural Engine (ANE / NPU melalui CoreML) dan GPU seluler Android (LiteRT) untuk inferensi hemat baterai dalam hitungan milidetik—mendeteksi 18 kelas data pribadi dan wajah YuNet langsung tanpa OCR atau pencocokan kamus/regex.',
@@ -63,9 +63,9 @@ export const id: Copy = {
       },
       {
         tag: 'Inti Rust + CLI',
-        title: 'unseen CLI yang Siap Diskripkan',
+        title: 'mosaic_it CLI yang Siap Diskripkan',
         description:
-          'Mesin bersama unseen-core menggerakkan aplikasi Flutter sekaligus CLI mandiri untuk penyensoran massal dan verifikasi model BLAKE3.',
+          'Mesin bersama MosaicIt menggerakkan aplikasi Flutter sekaligus CLI mandiri untuk penyensoran massal dan verifikasi model BLAKE3.',
       },
     ],
     classesTitle: '19 kelas yang didukung',
@@ -92,7 +92,7 @@ export const id: Copy = {
       {
         area: 'Pemrosesan gambar',
         detail:
-          'Deteksi, penanganan orientasi EXIF, dan penimpaan piksel berjalan secara lokal di Rust (unseen-core) melalui FFI.',
+          'Deteksi, penanganan orientasi EXIF, dan penimpaan piksel berjalan secara lokal di Rust melalui FFI.',
       },
       {
         area: 'Ketidakbalikan sensor',
@@ -116,7 +116,7 @@ export const id: Copy = {
     currentBadge: 'Platform saat ini',
     releasesAction: 'Rilis GitHub',
     sourceAction: 'Bangun dari sumber',
-    cliPrompt: '# Bangun Rust CLI (unseen)',
+    cliPrompt: '# Bangun Rust CLI (mosaic_it)',
     appPrompt: '# Jalankan aplikasi Flutter dari kode sumber',
     copy: 'Salin',
     copied: 'Disalin',
@@ -124,8 +124,8 @@ export const id: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Nol izin pada rilis' },
-      linux: { name: 'Linux', meta: 'Aplikasi desktop (tar.gz) & unseen CLI' },
-      windows: { name: 'Windows', meta: 'Aplikasi desktop (ZIP) & unseen CLI' },
+      linux: { name: 'Linux', meta: 'Aplikasi desktop (tar.gz) & mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Aplikasi desktop (ZIP) & mosaic_it CLI' },
     },
   },
   cta: {

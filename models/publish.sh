@@ -10,9 +10,10 @@ version=${1:?usage: models/publish.sh <version> <model dir>}
 src=${2:?usage: models/publish.sh <version> <model dir>}
 src=$(cd -- "$src" && pwd)
 cd -- "$(dirname "$0")/.."
-: "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}" "${UNSEEN_MANIFEST_KEY:?}"
+# TODO: remove UNSEEN_MANIFEST_KEY fallback after migration.
+: "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}" "${MOSAIC_IT_MANIFEST_KEY:-${UNSEEN_MANIFEST_KEY:?}}"
 base=https://pub.lolli.tech/models/unseen
-unseen() { cargo run -q --release -p unseen-cli -- "$@"; }
+mosaic_it() { cargo run -q --release -p mosaic_it -- "$@"; }
 
 # Every app installs what this file lists.
 status=$(git status --porcelain -- models/manifest.toml)
@@ -52,13 +53,13 @@ entries=$(awk -v ver="$version" -v url="$base/$version" '
 
 # Verify every listed file, its sidecar, and the signing key before uploading anything.
 while IFS=$'\t' read -r variant f; do
-  out=$(unseen models verify "$src/$f" 2>&1) || { echo "$out" >&2; exit 1; }
+  out=$(mosaic_it models verify "$src/$f" 2>&1) || { echo "$out" >&2; exit 1; }
   grep -qF "(unseen-det $version $variant)" <<< "$out" ||
     { echo "$src/$f is not unseen-det $version $variant ($out)" >&2; exit 1; }
 done <<< "$entries"
 
 trap 'rm -f models/manifest.toml.signed' EXIT
-unseen models sign
+mosaic_it models sign
 
 # put <key> <file> <cache-control>; the token goes through stdin, not argv.
 put() {

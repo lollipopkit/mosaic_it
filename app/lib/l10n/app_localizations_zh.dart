@@ -553,7 +553,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · 本机内置';
+    return 'MosaicIt $version · 本机内置';
   }
 
   @override
@@ -1181,7 +1181,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String introBundledModelBody(String version) {
-    return 'unseen-det $version · 本機內建';
+    return 'MosaicIt $version · 本機內建';
   }
 
   @override

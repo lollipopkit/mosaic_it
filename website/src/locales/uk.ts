@@ -32,7 +32,7 @@ export const uk: Copy = {
     title: 'Створено для швидкого й перевіреного приховування даних.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'Швидке й енергоефективне виявлення на ANE / GPU',
         description:
           'Вбудовані легкі ваги FP16 працюють на Apple Neural Engine (ANE / NPU через CoreML) і мобільному GPU Android (LiteRT) із мілісекундним та ощадливим інференсом: 18 класів персональних даних і обличчя YuNet визначаються напряму без OCR, словників чи регулярних виразів.',
@@ -63,9 +63,9 @@ export const uk: Copy = {
       },
       {
         tag: 'Ядро Rust + CLI',
-        title: 'Скриптований CLI unseen',
+        title: 'Скриптований CLI mosaic_it',
         description:
-          'Спільний рушій unseen-core забезпечує роботу Flutter-застосунку та автономного CLI для пакетного приховування й перевірки моделей через BLAKE3.',
+          'Спільний рушій MosaicIt забезпечує роботу Flutter-застосунку та автономного CLI для пакетного приховування й перевірки моделей через BLAKE3.',
       },
     ],
     classesTitle: '19 підтримуваних класів',
@@ -92,7 +92,7 @@ export const uk: Copy = {
       {
         area: 'Обробка зображень',
         detail:
-          'Виявлення, корекція орієнтації EXIF та перезапис пікселів виконуються локально на Rust (unseen-core) через FFI.',
+          'Виявлення, корекція орієнтації EXIF та перезапис пікселів виконуються локально на Rust через FFI.',
       },
       {
         area: 'Незворотність приховування',
@@ -116,7 +116,7 @@ export const uk: Copy = {
     currentBadge: 'Поточна платформа',
     releasesAction: 'Релізи GitHub',
     sourceAction: 'Зібрати з коду',
-    cliPrompt: '# Зібрати Rust CLI (unseen)',
+    cliPrompt: '# Зібрати Rust CLI (mosaic_it)',
     appPrompt: '# Запустити Flutter-застосунок із вихідного коду',
     copy: 'Копіювати',
     copied: 'Скопійовано',
@@ -124,8 +124,8 @@ export const uk: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · Нуль дозволів у релізі' },
-      linux: { name: 'Linux', meta: 'Десктопний застосунок (tar.gz) та unseen CLI' },
-      windows: { name: 'Windows', meta: 'Десктопний застосунок (ZIP) та unseen CLI' },
+      linux: { name: 'Linux', meta: 'Десктопний застосунок (tar.gz) та mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'Десктопний застосунок (ZIP) та mosaic_it CLI' },
     },
   },
   cta: {

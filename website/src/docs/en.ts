@@ -117,7 +117,7 @@ export const docsEn: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'MosaicIt runs a compact FP16 neural vision detector (unseen-det 0.6.0) directly on image pixels—without OCR and without dictionary or regular-expression keyword matching.',
+          text: 'MosaicIt runs a compact FP16 neural vision detector (MosaicIt 0.6.0) directly on image pixels—without OCR and without dictionary or regular-expression keyword matching.',
         },
         { kind: 'h3', text: 'Hardware Acceleration & Power Efficiency' },
         {
@@ -132,7 +132,7 @@ export const docsEn: DocsBundle = {
         { kind: 'h3', text: 'Supported Classes (19 Total)' },
         {
           kind: 'p',
-          text: 'unseen-det 0.6.0 covers 18 UI/document privacy classes, paired with built-in YuNet for face detection:',
+          text: 'MosaicIt 0.6.0 covers 18 UI/document privacy classes, paired with built-in YuNet for face detection:',
         },
         {
           kind: 'code',
@@ -157,35 +157,35 @@ export const docsEn: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'The standalone unseen CLI shares the exact same unseen-core Rust engine as the app for automated detection, batch redaction, benchmarking, and model integrity verification.',
+          text: 'The standalone mosaic_it CLI shares the exact same MosaicIt Rust engine as the app for automated detection, batch redaction, benchmarking, and model integrity verification.',
         },
         { kind: 'h3', text: 'Install or Build' },
         {
           kind: 'p',
-          text: 'Download a prebuilt unseen_vX.Y.Z_* archive for macOS, Linux, or Windows from GitHub Releases, or build from source:',
+          text: 'Download a prebuilt mosaic_it_vX.Y.Z_* archive for macOS, Linux, or Windows from GitHub Releases, or build from source:',
         },
         {
           kind: 'code',
           label: 'Build from source',
-          code: 'git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it\ncd mosaic_it\ncargo build --release -p unseen-cli\n# On macOS, enable CoreML / ANE acceleration:\ncargo build --release -p unseen-cli --features coreml',
+          code: 'git clone --recurse-submodules https://github.com/lollipopkit/mosaic_it\ncd mosaic_it\ncargo build --release -p mosaic_it\n# On macOS, enable CoreML / ANE acceleration:\ncargo build --release -p mosaic_it --features coreml',
         },
         { kind: 'h3', text: 'Detect Regions (JSON / JSONL)' },
         {
           kind: 'code',
-          label: 'unseen detect',
-          code: '# JSON output for one image (with YuNet face detection enabled)\nunseen detect --model unseen-det-tile.onnx --faces screenshot.png\n\n# JSONL stream across a folder of screenshots\nunseen detect --model unseen-det-tile.onnx --jsonl *.png',
+          label: 'mosaic_it detect',
+          code: '# JSON output for one image (with YuNet face detection enabled)\nmosaic_it detect --model unseen-det-tile.onnx --faces screenshot.png\n\n# JSONL stream across a folder of screenshots\nmosaic_it detect --model unseen-det-tile.onnx --jsonl *.png',
         },
         { kind: 'h3', text: 'Redact Images' },
         {
           kind: 'code',
-          label: 'unseen redact',
-          code: '# Default solid black redaction with export self-check\nunseen redact --model unseen-det-tile.onnx --faces input.png output.png\n\n# Surround / Blocks / Tinted / Noise styles with custom padding\nunseen redact --model unseen-det-tile.onnx --style surround --pad 6 input.png output.png\nunseen redact --model unseen-det-tile.onnx --style solid --color 1A1418 input.png output.png',
+          label: 'mosaic_it redact',
+          code: '# Default solid black redaction with export self-check\nmosaic_it redact --model unseen-det-tile.onnx --faces input.png output.png\n\n# Surround / Blocks / Tinted / Noise styles with custom padding\nmosaic_it redact --model unseen-det-tile.onnx --style surround --pad 6 input.png output.png\nmosaic_it redact --model unseen-det-tile.onnx --style solid --color 1A1418 input.png output.png',
         },
         { kind: 'h3', text: 'Verify Model Checksums & Benchmark' },
         {
           kind: 'code',
           label: 'Verify & Bench',
-          code: 'unseen models verify unseen-det-tile.onnx unseen-det.tflite\nunseen bench --model unseen-det-tile.onnx --runs 20 screenshot.png',
+          code: 'mosaic_it models verify unseen-det-tile.onnx unseen-det.tflite\nmosaic_it bench --model unseen-det-tile.onnx --runs 20 screenshot.png',
         },
       ],
     },

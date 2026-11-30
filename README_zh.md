@@ -23,7 +23,7 @@
 
 MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域——内置轻量视觉神经网络检测器，在 Apple 端运行于神经网络引擎（ANE / NPU，CoreML）、在 Android 端运行于移动端 GPU（LiteRT），实现毫秒级低功耗省电推理，不依赖 OCR 或传统词库与正则匹配——并允许在导出前按需核对、增删和调整遮挡框。
 
-应用内置 `unseen-det 0.6.0` 检测权重，不包含任何联网代码或网络权限，所有图片均不会离开你的设备。
+应用内置 `MosaicIt 0.6.0` 检测权重，不包含任何联网代码或网络权限，所有图片均不会离开你的设备。
 
 ## 下载安装
 
@@ -32,9 +32,9 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 | Android（`arm64-v8a`） | `MosaicIt_vX.Y.Z_arm64.apk` | 正式签名 APK，内置 FP16 LiteRT 模型（`.tflite`），零 `android.permission.*` 权限 |
 | macOS（Apple Silicon） | `MosaicIt_vX.Y.Z_NoSign_arm64.dmg` | 未签名 `arm64` 安装包，内置 FP16 ONNX 模型（`.onnx`），首次打开需在系统设置中允许 |
 | iOS（`arm64`） | `MosaicIt_vX.Y.Z_NoSign.ipa` | 未签名 IPA，内置 FP16 ONNX 模型（`.onnx`），需自行签名安装 |
-| Linux（`amd64`） | `MosaicIt_vX.Y.Z_linux_amd64.tar.gz` | 便携桌面应用包（`mosaicit`），内置 FP16 ONNX 模型（`.onnx`） |
-| Windows（`amd64`） | `MosaicIt_vX.Y.Z_windows_amd64.zip` | 便携桌面应用包（`MosaicIt.exe`），内置 FP16 ONNX 模型（`.onnx`） |
-| 命令行工具（`unseen`） | `unseen_vX.Y.Z_{linux_amd64,macos_arm64}.tar.gz`、`unseen_vX.Y.Z_windows_amd64.zip` | 预编译 Rust CLI（macOS 版本启用 CoreML） |
+| Linux（`amd64`） | `MosaicIt_vX.Y.Z_{amd64,legacy_amd64}.AppImage`、`MosaicIt_vX.Y.Z_amd64.deb`、`MosaicIt_vX.Y.Z_x86_64.rpm`、`MosaicIt_vX.Y.Z_linux_amd64.tar.gz` | 桌面应用（`mosaicit`），内置 FP16 ONNX 模型（`.onnx`） |
+| Windows（`amd64`） | `MosaicIt_vX.Y.Z_windows_amd64.{exe,zip}` | 安装程序与便携包（`MosaicIt.exe`），内置 FP16 ONNX 模型（`.onnx`） |
+| 命令行工具（`mosaic_it`） | `mosaic_it_vX.Y.Z_{linux_amd64,macos_arm64}.tar.gz`、`mosaic_it_vX.Y.Z_windows_amd64.zip` | 预编译 Rust CLI（macOS 版本启用 CoreML） |
 
 每个 GitHub Release 均附带 `BLAKE3SUMS` 与 `SHA256SUMS` 校验文件。请仅从 [GitHub Releases](https://github.com/lollipopkit/mosaic_it/releases) 下载安装包，或自行从源码构建。
 
@@ -42,7 +42,7 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 
 **ANE / GPU 硬件加速，低功耗高效检测**
 
-- 内置轻量 FP16 模型 `unseen-det 0.6.0`：在 macOS / iOS 上经 CoreML 运行于 **ANE（Apple 神经网络引擎 / NPU）**，在 Android 上经 LiteRT 运行于 **移动端 GPU（不支持时回退 XNNPACK CPU）**，在 Linux / Windows 上运行于 **ONNX Runtime**，兼顾毫秒级检测速度与低功耗省电表现。
+- 内置轻量 FP16 模型 `MosaicIt 0.6.0`：在 macOS / iOS 上经 CoreML 运行于 **ANE（Apple 神经网络引擎 / NPU）**，在 Android 上经 LiteRT 运行于 **移动端 GPU（不支持时回退 XNNPACK CPU）**，在 Linux / Windows 上运行于 **ONNX Runtime**，兼顾毫秒级检测速度与低功耗省电表现。
 - 直接从图像像素定位 UI 截图中的 **18 类隐私信息**（无需 OCR，不依赖传统词库或正则匹配），并配合 YuNet 检测 **人脸**（共 19 类）：
   `person_name`、`address`、`phone`、`email`、`id_number`、`bank_card`、`plate`、`account_id`、`avatar`、`qr`、`barcode`、`finance`、`organization`、`device_id`、`secret`、`person`、`health`、`personal_info`、`face`。
 - 本地自适应偏好学习会根据你的勾选/取消记录微调预选阈值；也支持在设置中手动导入自定义 `.onnx` / `.tflite` 模型。
@@ -59,9 +59,9 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 - 支持原生一键复制图像到剪贴板、系统分享面板、仅写入权限保存至相册，以及系统分享、打开方式和 macOS 窗口拖拽导入。
 - **导出自检**：保存或分享前可对已打码图像重新运行检测器并检查像素相关性，提示可能遗漏的区域。
 
-**独立 Rust 命令行工具（`unseen`）**
+**独立 Rust 命令行工具（`mosaic_it`）**
 
-- 与客户端共用 `unseen-core`，支持脚本化批量检测/打码、性能基准测试、阈值校准与 BLAKE3 模型校验。
+- 与客户端共用底层 Rust 检测与打码引擎，支持脚本化批量检测/打码、性能基准测试、阈值校准与 BLAKE3 模型校验。
 
 > 视频打码入口当前在应用内暂不开放，待支持原生视频输入输出模型后再启用。
 
@@ -90,7 +90,7 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 │   ├── unseen-infer/         # ONNX Runtime（CoreML/CUDA/CPU）与 LiteRT（GPU/CPU）推理后端
 │   ├── unseen-media/         # 原生视频编解码（Apple AVFoundation、Android MediaCodec）
 │   ├── unseen-ffi/           # flutter_rust_bridge FFI 接口层
-│   └── unseen-cli/           # `unseen` 命令行工具
+│   └── unseen-cli/           # `mosaic_it` 命令行工具
 ├── models/                   # 标准类别表（classes.json）与 BLAKE3 校验清单（manifest.toml）
 ├── website/                  # 官方网站（Svelte 5 + Vite，部署于 mosaic.lollipopkit.com）
 └── worker/feedback/          # Cloudflare Worker（/feedback 与 /v1/feedback，R2 + 边缘限流）
@@ -107,13 +107,13 @@ cd mosaic_it
 
 ```sh
 cargo test --workspace
-cargo build --release -p unseen-cli                     # target/release/unseen
-cargo build --release -p unseen-cli --features coreml   # macOS CoreML / ANE 加速
+cargo build --release -p mosaic_it                     # target/release/mosaic_it
+cargo build --release -p mosaic_it --features coreml   # macOS CoreML / ANE 加速
 ```
 
 ### Flutter 应用
 
-macOS、iOS、Android 与 Linux 构建会通过 `app/tool/bundle-model.sh` 自动准备并按 BLAKE3 校验 `models/manifest.toml` 中锁定的 `0.6.0` 权重（优先使用 `UNSEEN_MODEL_DIR`，否则自动下载并缓存）；Windows 本地构建后请在 Git Bash 中执行 `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models`。
+macOS、iOS、Android 与 Linux 构建会通过 `app/tool/bundle-model.sh` 自动准备并按 BLAKE3 校验 `models/manifest.toml` 中锁定的 `0.6.0` 权重（优先使用 `MOSAIC_IT_MODEL_DIR`，否则自动下载并缓存）；Windows 本地构建后请在 Git Bash 中执行 `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models`。
 
 ```sh
 cd app

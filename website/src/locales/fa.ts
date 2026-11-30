@@ -32,7 +32,7 @@ export const fa: Copy = {
     title: 'طراحی‌شده برای پوشاندن سریع و قابل‌راستی‌آزمایی.',
     cards: [
       {
-        tag: 'unseen-det 0.6.0',
+        tag: 'MosaicIt 0.6.0',
         title: 'تشخیص سریع و کم‌مصرف روی ANE / GPU',
         description:
           'وزن‌های داخلی و سبک FP16 روی Apple Neural Engine (ANE / NPU از طریق CoreML) و GPU موبایل اندروید (LiteRT) اجرا می‌شوند تا استنتاج سریع در مقیاس میلی‌ثانیه و کم‌مصرف ارائه دهند؛ ۱۸ دسته داده شخصی و چهره‌های YuNet مستقیماً بدون OCR یا تطبیق واژه‌نامه و regex شناسایی می‌شوند.',
@@ -63,9 +63,9 @@ export const fa: Copy = {
       },
       {
         tag: 'هسته Rust + CLI',
-        title: 'ابزار خط فرمان unseen قابل اسکریپت‌نویسی',
+        title: 'ابزار خط فرمان mosaic_it قابل اسکریپت‌نویسی',
         description:
-          'موتور مشترک unseen-core هم برنامه Flutter و هم ابزار مستقل خط فرمان را برای پردازش گروهی و بررسی یکپارچگی مدل با BLAKE3 قدرت می‌بخشد.',
+          'موتور مشترک MosaicIt هم برنامه Flutter و هم ابزار مستقل خط فرمان را برای پردازش گروهی و بررسی یکپارچگی مدل با BLAKE3 قدرت می‌بخشد.',
       },
     ],
     classesTitle: '۱۹ دسته پشتیبانی‌شده',
@@ -92,7 +92,7 @@ export const fa: Copy = {
       {
         area: 'پردازش تصویر',
         detail:
-          'تشخیص نواحی، اصلاح جهت EXIF و بازنویسی پیکسل‌ها به‌صورت محلی در Rust (unseen-core) از طریق FFI اجرا می‌شود.',
+          'تشخیص نواحی، اصلاح جهت EXIF و بازنویسی پیکسل‌ها به‌صورت محلی در Rust از طریق FFI اجرا می‌شود.',
       },
       {
         area: 'برگشت‌ناپذیری پوشش',
@@ -116,7 +116,7 @@ export const fa: Copy = {
     currentBadge: 'پلتفرم فعلی',
     releasesAction: 'انتشارهای GitHub',
     sourceAction: 'ساخت از کد منبع',
-    cliPrompt: '# ساخت ابزار خط فرمان Rust (unseen)',
+    cliPrompt: '# ساخت ابزار خط فرمان Rust (mosaic_it)',
     appPrompt: '# اجرای برنامه Flutter از کد منبع',
     copy: 'کپی',
     copied: 'کپی شد',
@@ -124,8 +124,8 @@ export const fa: Copy = {
       ios: { name: 'iOS', meta: 'IPA · ONNX' },
       macos: { name: 'macOS', meta: 'DMG · Apple Silicon' },
       android: { name: 'Android', meta: 'APK · LiteRT · بدون مجوز در نسخه انتشار' },
-      linux: { name: 'Linux', meta: 'برنامه دسکتاپ (tar.gz) و unseen CLI' },
-      windows: { name: 'Windows', meta: 'برنامه دسکتاپ (ZIP) و unseen CLI' },
+      linux: { name: 'Linux', meta: 'برنامه دسکتاپ (tar.gz) و mosaic_it CLI' },
+      windows: { name: 'Windows', meta: 'برنامه دسکتاپ (ZIP) و mosaic_it CLI' },
     },
   },
   cta: {
