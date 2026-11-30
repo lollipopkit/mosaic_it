@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "MosaicIt";
+"CFBundleName" = "MosaicIt";
+"NSPhotoLibraryAddUsageDescription" = "Зберігати зображення з прихованими даними до вашої медіатеки Фото.";

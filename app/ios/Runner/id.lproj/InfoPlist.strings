@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "MosaicIt";
+"CFBundleName" = "MosaicIt";
+"NSPhotoLibraryAddUsageDescription" = "Simpan gambar yang disensor kembali ke perpustakaan Foto Anda.";

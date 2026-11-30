@@ -296,9 +296,7 @@ Future<ExportTarget?> showExportSheet(
               color: scheme.primary.withValues(alpha: 0.08),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: BorderSide(
-                  color: scheme.primary.withValues(alpha: 0.22),
-                ),
+                side: BorderSide(color: scheme.primary.withValues(alpha: 0.22)),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(

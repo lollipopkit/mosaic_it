@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "MosaicIt";
 "CFBundleName" = "MosaicIt";
+"NSPhotoLibraryAddUsageDescription" = "Save redacted images back to your Photos library.";

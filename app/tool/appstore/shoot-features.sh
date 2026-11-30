@@ -12,7 +12,7 @@ id=com.lollipopkit.unseen
 
 [[ -f $here/out/en-chat.png ]] || "$here/render.sh" "$here/out" -
 xcrun simctl boot "$dev" 2>/dev/null || true
-xcrun simctl install "$dev" "$app/build/ios/iphonesimulator/Runner.app"
+xcrun simctl install "$dev" "$app/build/ios/iphonesimulator/MosaicIt.app"
 xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged \
   --batteryLevel 100 --cellularBars 4 --wifiBars 3
 xcrun simctl ui "$dev" appearance light

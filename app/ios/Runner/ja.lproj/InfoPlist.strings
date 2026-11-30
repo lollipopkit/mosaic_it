@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "MosaicIt";
+"CFBundleName" = "MosaicIt";
+"NSPhotoLibraryAddUsageDescription" = "モザイク処理した画像を写真ライブラリに保存します。";

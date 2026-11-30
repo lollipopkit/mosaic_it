@@ -445,20 +445,20 @@ jobs:
             --build-name="${VERSION}" \
             --build-number="${BUILD_NUMBER}"
 
-          app_path="build/ios/iphoneos/Runner.app"
+          app_path="build/ios/iphoneos/MosaicIt.app"
           test -f "$app_path/models/unseen-det-tile.onnx"
           test -f "$app_path/models/unseen-det-tile.onnx.json"
           test -d "$app_path/Frameworks/unseen_ffi.framework"
-          archs="$(lipo -archs "$app_path/Runner")"
+          archs="$(lipo -archs "$app_path/MosaicIt")"
           [[ " $archs " == *" arm64 "* ]] || {
-            echo "::error::Runner binary is not arm64: $archs"
+            echo "::error::MosaicIt binary is not arm64: $archs"
             exit 1
           }
 
           stage="$(mktemp -d)"
           trap 'rm -rf "$stage"' EXIT
           mkdir -p "$stage/Payload" build/release
-          ditto "$app_path" "$stage/Payload/Runner.app"
+          ditto "$app_path" "$stage/Payload/MosaicIt.app"
           out="$PWD/build/release/${APP_NAME}_${TAG}_NoSign.ipa"
           (cd "$stage" && zip -qry "$out" Payload)
       - name: Upload iOS artifact

@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "MosaicIt";
+"CFBundleName" = "MosaicIt";
+"NSPhotoLibraryAddUsageDescription" = "Guardar las imágenes censuradas en tu biblioteca de Fotos.";
