@@ -598,5 +598,25 @@
   "continueAction": "Continue",
   "@continueAction": {
     "description": "Primary button to proceed after reading a one-time notice."
+  },
+  "feedbackExportPrompt": "Your feedback makes MosaicIt’s built-in free, open-source model better for everyone.",
+  "@feedbackExportPrompt": {
+    "description": "Prompt shown in the report card at the bottom of the export/share sheet encouraging users to help improve the built-in open-source model."
+  },
+  "feedbackWhyBrowserTitle": "Why submit in your browser?",
+  "@feedbackWhyBrowserTitle": {
+    "description": "Title of the one-time inline notice in the feedback sheet explaining why submission happens in the system browser."
+  },
+  "feedbackWhyBrowserBody": "MosaicIt is fully offline with zero network permissions and cannot send data directly. Your selection is packaged locally into the link fragment and opened in your browser for final review and submission.",
+  "@feedbackWhyBrowserBody": {
+    "description": "Body of the one-time inline notice explaining that MosaicIt is offline with zero network permissions and packages selected feedback locally into the URL fragment for the browser."
+  },
+  "feedbackFpHint": "Tap grey dashed boxes to report as false positive",
+  "@feedbackFpHint": {
+    "description": "Short hint under the feedback preview telling users they can tap grey dashed Keep-visible boxes to report them as false positives."
+  },
+  "feedbackMarkAllFp": "Mark all",
+  "@feedbackMarkAllFp": {
+    "description": "Compact button label to mark all unchecked boxes in the feedback preview as false positives."
   }
 }

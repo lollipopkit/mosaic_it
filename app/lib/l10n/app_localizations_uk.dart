@@ -636,4 +636,23 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get continueAction => 'Продовжити';
+
+  @override
+  String get feedbackExportPrompt =>
+      'Ваш відгук допомагає покращувати вбудовану безкоштовну відкриту модель MosaicIt для всіх користувачів.';
+
+  @override
+  String get feedbackWhyBrowserTitle =>
+      'Чому надсилання відбувається у браузері?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt працює повністю офлайн без дозволів на доступ до мережі й не може надсилати дані самостійно. Вибране локально пакується у фрагмент посилання та відкривається в системному браузері для перевірки й надсилання.';
+
+  @override
+  String get feedbackFpHint =>
+      'Торкніться сірих пунктирних рамок, щоб позначити їх як хибне спрацьовування';
+
+  @override
+  String get feedbackMarkAllFp => 'Позначити всі';
 }

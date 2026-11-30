@@ -612,6 +612,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get continueAction => '继续';
+
+  @override
+  String get feedbackExportPrompt =>
+      '你的反馈会让 MosaicIt 内置的开源免费模型越来越好，让所有用户都从中受益。';
+
+  @override
+  String get feedbackWhyBrowserTitle => '为什么需要在浏览器中反馈？';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt 本身完全离线且零网络权限，无法在 App 内直接发送数据。点击下方按钮后，你选中的内容会在本机打包进链接片段并交由系统浏览器打开，在网页端确认后再提交。';
+
+  @override
+  String get feedbackFpHint => '点按灰色虚线框可标为「误检」上报';
+
+  @override
+  String get feedbackMarkAllFp => '全部标为误检';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1223,4 +1240,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get continueAction => '繼續';
+
+  @override
+  String get feedbackExportPrompt =>
+      '你的回饋會讓 MosaicIt 內建的開源免費模型越來越好，讓所有使用者都從中受益。';
+
+  @override
+  String get feedbackWhyBrowserTitle => '為什麼需要在瀏覽器中回饋？';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt 本身完全離線且零網路權限，無法在 App 內直接傳送資料。點擊下方按鈕後，你選取的內容會在本機打包進連結片段並交由系統瀏覽器開啟，在網頁端確認後再提交。';
+
+  @override
+  String get feedbackFpHint => '點按灰色虛線框可標記為「誤檢」上報';
+
+  @override
+  String get feedbackMarkAllFp => '全部標為誤檢';
 }

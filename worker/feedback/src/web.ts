@@ -392,6 +392,7 @@ function fmtCount(tpl, n) {
 const state = {
   lang: detectInitialLocale(),
   handoff: null,          // validated unseen.feedback.v1 object from #d
+  uncheckedCandidates: [], // client-only { bbox, initial_class, score?, confirmed } from #d
   imageDeferred: false,   // true when app omitted #i= (e.g. Windows / >96 KiB)
   applyHandoffMasks: false, // true when user provides an unmasked image for a masked handoff
   imgEl: null,            // HTMLImageElement
@@ -433,11 +434,22 @@ function sanitizeHandoff(raw) {
       : [];
     image = { width: w, height: h, masked_regions: maskedRegions };
   }
-  const diffs = Array.isArray(raw.diffs)
+  const isText = raw.privacy_mode === 'text';
+  const diffs = !isText && Array.isArray(raw.diffs)
     ? raw.diffs.filter(d => d && typeof d === 'object' && (d.kind === 'fn_missed' || d.kind === 'fp_confirmed') && isValidBbox(d.bbox)).slice(0, 200)
     : [];
+  const uncheckedCandidates = !isText && Array.isArray(raw.unchecked_candidates)
+    ? raw.unchecked_candidates
+        .filter(c => c && typeof c === 'object' && isValidBbox(c.bbox) && typeof c.initial_class === 'string' && c.initial_class.length > 0)
+        .slice(0, 200)
+        .map(c => ({
+          bbox: c.bbox,
+          initial_class: c.initial_class.slice(0, 64),
+          ...(typeof c.score === 'number' && Number.isFinite(c.score) ? { score: Math.max(0, Math.min(1, c.score)) } : {}),
+        }))
+    : [];
   const tags = Array.isArray(raw.tags) ? raw.tags.filter(t => TAG_IDS.includes(t)) : [];
-  const excluded = Number.isInteger(raw.excluded_preference_count) && raw.excluded_preference_count >= 0
+  const excluded = !isText && Number.isInteger(raw.excluded_preference_count) && raw.excluded_preference_count >= 0
     ? Math.min(500, raw.excluded_preference_count)
     : 0;
   return {
@@ -451,6 +463,7 @@ function sanitizeHandoff(raw) {
     image,
     diffs,
     excluded_preference_count: excluded,
+    unchecked_candidates: uncheckedCandidates,
   };
 }
 
@@ -647,26 +660,43 @@ function drawCanvas() {
     ctx.strokeRect(x, y, w, h);
   }
 
-  // Overlay prefilled diff boxes (visual only, not burned into uploaded image)
-  if (state.handoff && state.handoff.image && Array.isArray(state.handoff.diffs)) {
+  // Overlay prefilled diff boxes & clickable Keep-visible candidates (visual only, not burned into uploaded image)
+  if (state.handoff && state.handoff.image) {
     const sx = img.naturalWidth / state.handoff.image.width;
     const sy = img.naturalHeight / state.handoff.image.height;
     const lw = Math.max(2, img.naturalWidth / 280);
-    for (const d of state.handoff.diffs) {
-      const [bx, by, bw, bh] = d.bbox;
+    for (const c of state.uncheckedCandidates) {
+      const [bx, by, bw, bh] = c.bbox;
       ctx.save();
       ctx.lineWidth = lw;
-      if (d.kind === 'fn_missed') {
-        ctx.strokeStyle = '#e5484d';
-        ctx.fillStyle = 'rgba(229,72,77,0.14)';
-        if (d.masked_by_user) ctx.setLineDash([lw * 3, lw * 2]);
-      } else {
+      if (c.confirmed) {
         ctx.strokeStyle = '#e08200';
         ctx.fillStyle = 'rgba(224,130,0,0.16)';
+        ctx.fillRect(bx * sx, by * sy, bw * sx, bh * sy);
+      } else {
+        ctx.strokeStyle = '#7a828e';
+        ctx.setLineDash([lw * 3, lw * 2]);
       }
-      ctx.fillRect(bx * sx, by * sy, bw * sx, bh * sy);
       ctx.strokeRect(bx * sx, by * sy, bw * sx, bh * sy);
       ctx.restore();
+    }
+    if (Array.isArray(state.handoff.diffs)) {
+      for (const d of state.handoff.diffs) {
+        const [bx, by, bw, bh] = d.bbox;
+        ctx.save();
+        ctx.lineWidth = lw;
+        if (d.kind === 'fn_missed') {
+          ctx.strokeStyle = '#e5484d';
+          ctx.fillStyle = 'rgba(229,72,77,0.14)';
+          if (d.masked_by_user) ctx.setLineDash([lw * 3, lw * 2]);
+        } else {
+          ctx.strokeStyle = '#e08200';
+          ctx.fillStyle = 'rgba(224,130,0,0.16)';
+        }
+        ctx.fillRect(bx * sx, by * sy, bw * sx, bh * sy);
+        ctx.strokeRect(bx * sx, by * sy, bw * sx, bh * sy);
+        ctx.restore();
+      }
     }
   }
 }
@@ -768,10 +798,12 @@ function buildFinalPayload(uploadSize) {
   if (existingMasked.length > 0) mode = 'masked';
 
   const diffs = [];
+  let addedFpCount = 0;
   if (base && Array.isArray(base.diffs) && base.image) {
     const bsx = w / base.image.width;
     const bsy = h / base.image.height;
     for (const d of base.diffs) {
+      if (diffs.length >= 200) break;
       const [bx, by, bw, bh] = d.bbox;
       diffs.push({
         ...d,
@@ -783,7 +815,26 @@ function buildFinalPayload(uploadSize) {
         ],
       });
     }
+    for (const c of state.uncheckedCandidates) {
+      if (!c.confirmed || diffs.length >= 200) continue;
+      const [bx, by, bw, bh] = c.bbox;
+      diffs.push({
+        kind: 'fp_confirmed',
+        bbox: [
+          +(bx * bsx).toFixed(1),
+          +(by * bsy).toFixed(1),
+          Math.max(0.1, +(bw * bsx).toFixed(1)),
+          Math.max(0.1, +(bh * bsy).toFixed(1)),
+        ],
+        initial_class: c.initial_class,
+        ...(typeof c.score === 'number' ? { score: +c.score.toFixed(4) } : {}),
+      });
+      addedFpCount++;
+    }
   }
+
+  const basePref = Math.max((base && base.excluded_preference_count) || 0, state.uncheckedCandidates.length);
+  const excludedPref = Math.max(0, basePref - addedFpCount);
 
   return {
     schema: 'unseen.feedback.v1',
@@ -799,7 +850,7 @@ function buildFinalPayload(uploadSize) {
       masked_regions: mode === 'masked' ? existingMasked.slice(0, 200) : [],
     },
     diffs: diffs.slice(0, 200),
-    excluded_preference_count: (base && base.excluded_preference_count) || 0,
+    excluded_preference_count: Math.min(500, excludedPref),
   };
 }
 
@@ -820,7 +871,10 @@ function render() {
   const switchBtn = document.getElementById('btnSwitchText');
   switchBtn.textContent = t.switchText;
   switchBtn.classList.toggle('hidden', !(state.handoff && state.handoff.privacy_mode !== 'text' && !state.imgEl));
-  document.getElementById('maskHint').textContent = t.maskHint;
+  const hasInteractiveCandidates = !!(state.handoff && state.handoff.image && state.uncheckedCandidates.length > 0);
+  document.getElementById('maskHint').textContent = hasInteractiveCandidates
+    ? t.maskHint + ' · ' + t.fpTapHint
+    : t.maskHint;
   document.getElementById('btnUndoMask').textContent = t.undoMask;
   document.getElementById('btnUndoMask').disabled = state.extraMasks.length === 0;
   document.getElementById('btnClearImg').textContent = t.clearImg;
@@ -865,12 +919,18 @@ function render() {
     const legend = document.getElementById('legend');
     legend.innerHTML = '';
     const maskedN = (state.handoff && state.handoff.image ? state.handoff.image.masked_regions.length : 0);
-    const fnN = state.handoff ? state.handoff.diffs.filter(d => d.kind === 'fn_missed').length : 0;
-    const fpN = state.handoff ? state.handoff.diffs.filter(d => d.kind === 'fp_confirmed').length : 0;
+    const baseDiffs = state.handoff && Array.isArray(state.handoff.diffs) ? state.handoff.diffs : [];
+    const fnN = baseDiffs.filter(d => d.kind === 'fn_missed').length;
+    const capRem = Math.max(0, 200 - baseDiffs.length);
+    const confirmedCandN = Math.min(capRem, state.uncheckedCandidates.filter(c => c.confirmed).length);
+    const fpN = baseDiffs.filter(d => d.kind === 'fp_confirmed').length + confirmedCandN;
+    const basePref = Math.max((state.handoff && state.handoff.excluded_preference_count) || 0, state.uncheckedCandidates.length);
+    const prefN = Math.max(0, basePref - confirmedCandN);
     const items = [];
     if (maskedN > 0) items.push(['#000', fmtCount(t.legend.masked, maskedN)]);
     if (fnN > 0) items.push(['#e5484d', fmtCount(t.legend.fn, fnN)]);
     if (fpN > 0) items.push(['#e08200', fmtCount(t.legend.fp, fpN)]);
+    if (prefN > 0) items.push(['#7a828e', fmtCount(t.legend.pref, prefN)]);
     if (state.extraMasks.length > 0) items.push(['#ffa9c9', fmtCount(t.legend.extra, state.extraMasks.length)]);
     for (const [color, label] of items) {
       const span = document.createElement('span');
@@ -907,10 +967,11 @@ function switchToTextOnly() {
   state.imgEl = null;
   state.imgBlob = null;
   state.extraMasks = [];
+  state.uncheckedCandidates = [];
   state.imageDeferred = false;
   state.applyHandoffMasks = false;
   if (state.handoff) {
-    state.handoff = { ...state.handoff, privacy_mode: 'text', image: null, diffs: [] };
+    state.handoff = { ...state.handoff, privacy_mode: 'text', image: null, diffs: [], excluded_preference_count: 0 };
   }
   setBannerKey('', '');
   render();
@@ -931,8 +992,10 @@ async function initFromHash() {
     const jsonStr = v === '1' ? await inflateRaw(rawBytes) : new TextDecoder('utf-8').decode(rawBytes);
     const payload = sanitizeHandoff(JSON.parse(jsonStr));
     if (!payload) throw new Error('invalid payload');
-    state.handoff = payload;
-    state.tags = new Set(payload.tags);
+    const { unchecked_candidates: rawCandidates, ...handoffBase } = payload;
+    state.handoff = handoffBase;
+    state.uncheckedCandidates = (rawCandidates || []).map(c => ({ ...c, confirmed: false }));
+    state.tags = new Set(handoffBase.tags);
     state.note = payload.note || '';
     document.getElementById('noteInput').value = state.note;
 
@@ -1022,9 +1085,11 @@ dz.addEventListener('drop', async e => {
 const canvas = document.getElementById('preview');
 canvas.addEventListener('pointerdown', e => {
   if (!state.imgEl) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
-  state.dragStart = canvasPoint(e);
-  state.dragCur = state.dragStart;
+  const pt = canvasPoint(e);
+  state.dragStart = { x: pt.x, y: pt.y, cx: e.clientX, cy: e.clientY };
+  state.dragCur = pt;
   drawCanvas();
 });
 canvas.addEventListener('pointermove', e => {
@@ -1039,14 +1104,53 @@ canvas.addEventListener('pointercancel', () => {
 });
 canvas.addEventListener('pointerup', e => {
   if (!state.dragStart) return;
+  const start = state.dragStart;
   const end = canvasPoint(e);
-  const x = Math.min(state.dragStart.x, end.x);
-  const y = Math.min(state.dragStart.y, end.y);
-  const w = Math.abs(end.x - state.dragStart.x);
-  const h = Math.abs(end.y - state.dragStart.y);
+  const cssDist = Math.hypot(e.clientX - start.cx, e.clientY - start.cy);
+  const x = Math.min(start.x, end.x);
+  const y = Math.min(start.y, end.y);
+  const w = Math.abs(end.x - start.x);
+  const h = Math.abs(end.y - start.y);
   state.dragStart = null;
   state.dragCur = null;
-  if (w >= 8 && h >= 8) state.extraMasks.push([x, y, w, h]);
+  if (cssDist > 6) {
+    if (w >= 8 && h >= 8) state.extraMasks.push([x, y, w, h]);
+  } else if (state.handoff && state.handoff.image && state.uncheckedCandidates.length > 0 && state.imgEl) {
+    const sx = state.imgEl.naturalWidth / state.handoff.image.width;
+    const sy = state.imgEl.naturalHeight / state.handoff.image.height;
+    const rect = canvas.getBoundingClientRect();
+    const tapPad = rect.width > 0 ? 12 * (canvas.width / rect.width) : 12;
+    const pick = (pad) => {
+      let best = null;
+      let bestArea = Infinity;
+      for (const c of state.uncheckedCandidates) {
+        const [bx, by, bw, bh] = c.bbox;
+        const left = bx * sx - pad;
+        const top = by * sy - pad;
+        const right = (bx + bw) * sx + pad;
+        const bottom = (by + bh) * sy + pad;
+        if (end.x >= left && end.x <= right && end.y >= top && end.y <= bottom) {
+          const area = bw * bh;
+          if (area < bestArea) {
+            best = c;
+            bestArea = area;
+          }
+        }
+      }
+      return best;
+    };
+    const hit = pick(0) || pick(tapPad);
+    if (hit) {
+      const capRem = Math.max(0, 200 - (Array.isArray(state.handoff.diffs) ? state.handoff.diffs.length : 0));
+      const curConfirmed = state.uncheckedCandidates.filter(c => c.confirmed).length;
+      if (hit.confirmed) {
+        hit.confirmed = false;
+      } else if (curConfirmed < capRem) {
+        hit.confirmed = true;
+        state.tags.add('false_positive');
+      }
+    }
+  }
   render();
 });
 
@@ -1055,6 +1159,7 @@ document.getElementById('btnClearImg').onclick = switchToTextOnly;
 
 document.getElementById('btnNew').onclick = () => {
   state.handoff = null;
+  state.uncheckedCandidates = [];
   state.imgEl = null;
   state.imgBlob = null;
   state.extraMasks = [];

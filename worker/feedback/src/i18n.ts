@@ -60,6 +60,7 @@ export interface FeedbackCopy {
   paste: string;
   switchText: string;
   maskHint: string;
+  fpTapHint: string;
   undoMask: string;
   clearImg: string;
   notePh: string;
@@ -84,6 +85,7 @@ export interface FeedbackCopy {
     masked: string;
     fn: string;
     fp: string;
+    pref: string;
     extra: string;
   };
   modeNames: {
@@ -108,6 +110,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Paste image',
     switchText: 'Switch to text-only',
     maskHint: 'Drag on image to add black mask boxes',
+    fpTapHint: 'Tap grey dashed boxes to mark as false positive',
     undoMask: 'Undo mask',
     clearImg: 'Remove image',
     notePh: 'Optional note (e.g. app or missed/false-positive type)',
@@ -128,7 +131,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Wrong class',
       other: 'Other',
     },
-    legend: { masked: 'Masked {n}', fn: 'Missed {n}', fp: 'False positive {n}', extra: 'Extra masks {n}' },
+    legend: { masked: 'Masked {n}', fn: 'Missed {n}', fp: 'False positive {n}', pref: 'Keep visible {n}', extra: 'Extra masks {n}' },
     modeNames: { masked: 'Masked', full: 'Full image', text: 'Text only' },
   },
   'zh-CN': {
@@ -145,6 +148,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: '粘贴剪贴板图片',
     switchText: '改为仅文字提交',
     maskHint: '在图上拖动可追加黑色遮挡框',
+    fpTapHint: '点按灰色虚线框可标为误检',
     undoMask: '撤销遮挡',
     clearImg: '移除图片',
     notePh: '补充说明（可选，例如场景或漏检/误检类型）',
@@ -165,7 +169,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: '分类错误',
       other: '其他',
     },
-    legend: { masked: '已遮挡 {n}', fn: '漏检 {n}', fp: '误检 {n}', extra: '网页追加遮挡 {n}' },
+    legend: { masked: '已遮挡 {n}', fn: '漏检 {n}', fp: '误检 {n}', pref: '不想遮 {n}', extra: '网页追加遮挡 {n}' },
     modeNames: { masked: '脱敏图', full: '原图', text: '仅文字' },
   },
   'zh-TW': {
@@ -182,6 +186,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: '貼上剪貼簿圖片',
     switchText: '改為僅文字提交',
     maskHint: '在圖片上拖曳可新增黑色遮擋框',
+    fpTapHint: '點按灰色虛線框可標為誤檢',
     undoMask: '復原遮擋',
     clearImg: '移除圖片',
     notePh: '補充說明（選填，例如場景或漏檢／誤檢類型）',
@@ -202,7 +207,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: '分類錯誤',
       other: '其他',
     },
-    legend: { masked: '已遮擋 {n}', fn: '漏檢 {n}', fp: '誤檢 {n}', extra: '網頁追加遮擋 {n}' },
+    legend: { masked: '已遮擋 {n}', fn: '漏檢 {n}', fp: '誤檢 {n}', pref: '不想遮 {n}', extra: '網頁追加遮擋 {n}' },
     modeNames: { masked: '遮蔽圖', full: '原圖', text: '僅文字' },
   },
   ja: {
@@ -219,6 +224,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: '画像を貼り付け',
     switchText: 'テキストのみに変更',
     maskHint: '画像上をドラッグして黒塗り枠を追加',
+    fpTapHint: '灰色の破線枠をタップして誤検出に切り替え',
     undoMask: 'マスクを取り消す',
     clearImg: '画像を削除',
     notePh: '補足メモ（任意：アプリ名や検出漏れ・誤検出の種類など）',
@@ -239,7 +245,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: '分類誤り',
       other: 'その他',
     },
-    legend: { masked: 'マスク済 {n}', fn: '検出漏れ {n}', fp: '誤検出 {n}', extra: '追加マスク {n}' },
+    legend: { masked: 'マスク済 {n}', fn: '検出漏れ {n}', fp: '誤検出 {n}', pref: '表示維持 {n}', extra: '追加マスク {n}' },
     modeNames: { masked: 'マスク画像', full: '元画像', text: 'テキストのみ' },
   },
   ko: {
@@ -256,6 +262,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: '이미지 붙여넣기',
     switchText: '텍스트만으로 전환',
     maskHint: '이미지 위를 드래그해 검은색 가림 상자 추가',
+    fpTapHint: '회색 점선 상자를 탭해 오탐으로 표시',
     undoMask: '가리기 실행 취소',
     clearImg: '이미지 제거',
     notePh: '추가 메모(선택 사항: 앱 종류나 누락/오탐 유형 등)',
@@ -276,7 +283,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: '분류 오류',
       other: '기타',
     },
-    legend: { masked: '가림 {n}', fn: '누락 {n}', fp: '오탐 {n}', extra: '추가 가림 {n}' },
+    legend: { masked: '가림 {n}', fn: '누락 {n}', fp: '오탐 {n}', pref: '가리지 않음 {n}', extra: '추가 가림 {n}' },
     modeNames: { masked: '가린 이미지', full: '원본 이미지', text: '텍스트만' },
   },
   de: {
@@ -293,6 +300,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Bild einfügen',
     switchText: 'Nur als Text senden',
     maskHint: 'Auf dem Bild ziehen, um schwarze Balken hinzuzufügen',
+    fpTapHint: 'Grau gestrichelte Rahmen antippen, um Fehlalarm zu markieren',
     undoMask: 'Schwärzung rückgängig',
     clearImg: 'Bild entfernen',
     notePh: 'Optionale Notiz (z. B. App oder Art der Fehldetektion)',
@@ -314,7 +322,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Falsche Klasse',
       other: 'Sonstiges',
     },
-    legend: { masked: 'Geschwärzt {n}', fn: 'Übersehen {n}', fp: 'Fehlalarm {n}', extra: 'Zusätzliche Masken {n}' },
+    legend: { masked: 'Geschwärzt {n}', fn: 'Übersehen {n}', fp: 'Fehlalarm {n}', pref: 'Sichtbar lassen {n}', extra: 'Zusätzliche Masken {n}' },
     modeNames: { masked: 'Geschwärzt', full: 'Originalbild', text: 'Nur Text' },
   },
   es: {
@@ -331,6 +339,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Pegar imagen',
     switchText: 'Cambiar a solo texto',
     maskHint: 'Arrastra sobre la imagen para añadir cuadros negros',
+    fpTapHint: 'Toca los recuadros grises discontinuos para marcar falso positivo',
     undoMask: 'Deshacer cobertura',
     clearImg: 'Quitar imagen',
     notePh: 'Nota opcional (p. ej., app o tipo de omisión o falso positivo)',
@@ -351,7 +360,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Clase incorrecta',
       other: 'Otro',
     },
-    legend: { masked: 'Cubiertos {n}', fn: 'Omitidos {n}', fp: 'Falsos positivos {n}', extra: 'Coberturas extra {n}' },
+    legend: { masked: 'Cubiertos {n}', fn: 'Omitidos {n}', fp: 'Falsos positivos {n}', pref: 'Mantener visible {n}', extra: 'Coberturas extra {n}' },
     modeNames: { masked: 'Censurada', full: 'Imagen completa', text: 'Solo texto' },
   },
   fr: {
@@ -368,6 +377,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Coller une image',
     switchText: 'Passer en texte seul',
     maskHint: 'Glissez sur l’image pour ajouter des masques noirs',
+    fpTapHint: 'Touchez les cadres gris en pointillés pour signaler un faux positif',
     undoMask: 'Annuler le masque',
     clearImg: 'Supprimer l’image',
     notePh: 'Note facultative (ex. : application ou type d’oubli / faux positif)',
@@ -388,7 +398,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Mauvaise catégorie',
       other: 'Autre',
     },
-    legend: { masked: 'Masqués {n}', fn: 'Manqués {n}', fp: 'Faux positifs {n}', extra: 'Masques ajoutés {n}' },
+    legend: { masked: 'Masqués {n}', fn: 'Manqués {n}', fp: 'Faux positifs {n}', pref: 'Laisser visible {n}', extra: 'Masques ajoutés {n}' },
     modeNames: { masked: 'Masquée', full: 'Image complète', text: 'Texte seul' },
   },
   it: {
@@ -405,6 +415,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Incolla immagine',
     switchText: 'Passa a solo testo',
     maskHint: 'Trascina sull’immagine per aggiungere riquadri neri',
+    fpTapHint: 'Tocca i riquadri grigi tratteggiati per segnare falso positivo',
     undoMask: 'Annulla maschera',
     clearImg: 'Rimuovi immagine',
     notePh: 'Nota facoltativa (es. app o tipo di mancato rilevamento / falso positivo)',
@@ -425,7 +436,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Classe errata',
       other: 'Altro',
     },
-    legend: { masked: 'Oscurati {n}', fn: 'Mancati {n}', fp: 'Falsi positivi {n}', extra: 'Maschere extra {n}' },
+    legend: { masked: 'Oscurati {n}', fn: 'Mancati {n}', fp: 'Falsi positivi {n}', pref: 'Lascia visibile {n}', extra: 'Maschere extra {n}' },
     modeNames: { masked: 'Oscurata', full: 'Immagine intera', text: 'Solo testo' },
   },
   nl: {
@@ -442,6 +453,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Afbeelding plakken',
     switchText: 'Overschakelen op alleen tekst',
     maskHint: 'Sleep op de afbeelding om zwarte maskervakken toe te voegen',
+    fpTapHint: 'Tik op grijze stippelkaders om als fout-positief te markeren',
     undoMask: 'Masker ongedaan maken',
     clearImg: 'Afbeelding verwijderen',
     notePh: 'Optionele opmerking (bijv. app of type gemiste/foutieve detectie)',
@@ -462,7 +474,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Verkeerde klasse',
       other: 'Overig',
     },
-    legend: { masked: 'Gemaskeerd {n}', fn: 'Gemist {n}', fp: 'Fout-positief {n}', extra: 'Extra maskers {n}' },
+    legend: { masked: 'Gemaskeerd {n}', fn: 'Gemist {n}', fp: 'Fout-positief {n}', pref: 'Zichtbaar laten {n}', extra: 'Extra maskers {n}' },
     modeNames: { masked: 'Gemaskeerd', full: 'Volledige afbeelding', text: 'Alleen tekst' },
   },
   pt: {
@@ -479,6 +491,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Colar imagem',
     switchText: 'Mudar para somente texto',
     maskHint: 'Arraste na imagem para adicionar tarjas pretas',
+    fpTapHint: 'Toque nas caixas cinzas tracejadas para marcar falso positivo',
     undoMask: 'Desfazer tarja',
     clearImg: 'Remover imagem',
     notePh: 'Observação opcional (ex.: app ou tipo de detecção perdida/falso positivo)',
@@ -499,7 +512,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Classe errada',
       other: 'Outro',
     },
-    legend: { masked: 'Ocultos {n}', fn: 'Perdidos {n}', fp: 'Falsos positivos {n}', extra: 'Tarjas extras {n}' },
+    legend: { masked: 'Ocultos {n}', fn: 'Perdidos {n}', fp: 'Falsos positivos {n}', pref: 'Manter visível {n}', extra: 'Tarjas extras {n}' },
     modeNames: { masked: 'Mascarada', full: 'Imagem completa', text: 'Somente texto' },
   },
   ru: {
@@ -516,6 +529,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Вставить изображение',
     switchText: 'Отправить только текст',
     maskHint: 'Проведите по изображению, чтобы добавить чёрную маску',
+    fpTapHint: 'Нажмите на серые пунктирные рамки, чтобы отметить ложное срабатывание',
     undoMask: 'Отменить маску',
     clearImg: 'Удалить изображение',
     notePh: 'Необязательный комментарий (например, приложение или тип пропуска / ложного срабатывания)',
@@ -536,7 +550,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Неверный класс',
       other: 'Другое',
     },
-    legend: { masked: 'Скрыто {n}', fn: 'Пропуски {n}', fp: 'Ложные {n}', extra: 'Доп. маски {n}' },
+    legend: { masked: 'Скрыто {n}', fn: 'Пропуски {n}', fp: 'Ложные {n}', pref: 'Оставить видимым {n}', extra: 'Доп. маски {n}' },
     modeNames: { masked: 'Со скрытием', full: 'Оригинал', text: 'Только текст' },
   },
   uk: {
@@ -553,6 +567,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Вставити зображення',
     switchText: 'Лише текст',
     maskHint: 'Проведіть по зображенню, щоб додати чорну маску',
+    fpTapHint: 'Торкніться сірих пунктирних рамок, щоб позначити хибне спрацьовування',
     undoMask: 'Скасувати маску',
     clearImg: 'Прибрати зображення',
     notePh: 'Необов’язкова примітка (наприклад, застосунок або тип пропуску / хибного спрацювання)',
@@ -573,7 +588,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Хибний клас',
       other: 'Інше',
     },
-    legend: { masked: 'Приховано {n}', fn: 'Пропуски {n}', fp: 'Хибні {n}', extra: 'Дод. маски {n}' },
+    legend: { masked: 'Приховано {n}', fn: 'Пропуски {n}', fp: 'Хибні {n}', pref: 'Залишити видимим {n}', extra: 'Дод. маски {n}' },
     modeNames: { masked: 'Із масками', full: 'Повне зображення', text: 'Лише текст' },
   },
   tr: {
@@ -590,6 +605,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Görsel yapıştır',
     switchText: 'Yalnızca metne geç',
     maskHint: 'Siyah maske kutuları eklemek için görsel üzerinde sürükleyin',
+    fpTapHint: 'Yanlış pozitif işaretlemek için gri kesikli kutulara dokunun',
     undoMask: 'Maskeyi geri al',
     clearImg: 'Görseli kaldır',
     notePh: 'İsteğe bağlı not (ör. uygulama veya kaçırılan/yanlış algılama türü)',
@@ -610,7 +626,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Yanlış sınıf',
       other: 'Diğer',
     },
-    legend: { masked: 'Maskeli {n}', fn: 'Kaçırılan {n}', fp: 'Yanlış pozitif {n}', extra: 'Ek maske {n}' },
+    legend: { masked: 'Maskeli {n}', fn: 'Kaçırılan {n}', fp: 'Yanlış pozitif {n}', pref: 'Görünür bırak {n}', extra: 'Ek maske {n}' },
     modeNames: { masked: 'Maskeli', full: 'Tam görsel', text: 'Yalnızca metin' },
   },
   id: {
@@ -627,6 +643,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Tempel gambar',
     switchText: 'Ubah ke teks saja',
     maskHint: 'Seret pada gambar untuk menambah kotak sensor hitam',
+    fpTapHint: 'Ketuk kotak putus-putus abu-abu untuk menandai positif palsu',
     undoMask: 'Batalkan sensor',
     clearImg: 'Hapus gambar',
     notePh: 'Catatan opsional (mis. aplikasi atau jenis deteksi terlewat/salah)',
@@ -647,7 +664,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Kelas salah',
       other: 'Lainnya',
     },
-    legend: { masked: 'Disensor {n}', fn: 'Terlewat {n}', fp: 'Positif palsu {n}', extra: 'Sensor tambahan {n}' },
+    legend: { masked: 'Disensor {n}', fn: 'Terlewat {n}', fp: 'Positif palsu {n}', pref: 'Biarkan terlihat {n}', extra: 'Sensor tambahan {n}' },
     modeNames: { masked: 'Disensor', full: 'Gambar penuh', text: 'Teks saja' },
   },
   fa: {
@@ -664,6 +681,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'جای‌گذاری تصویر',
     switchText: 'تغییر به فقط متن',
     maskHint: 'برای افزودن کادر سیاه پوششی روی تصویر بکشید',
+    fpTapHint: 'برای علامت‌گذاری به‌عنوان تشخیص اشتباه، روی کادرهای خاکستری نقطه‌چین بزنید',
     undoMask: 'بازگردانی پوشش',
     clearImg: 'حذف تصویر',
     notePh: 'توضیح اختیاری (مثلاً نام برنامه یا نوع خطای تشخیص)',
@@ -684,7 +702,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'دسته نادرست',
       other: 'سایر',
     },
-    legend: { masked: 'پوشانده‌شده {n}', fn: 'جامانده {n}', fp: 'اشتباه {n}', extra: 'پوشش اضافی {n}' },
+    legend: { masked: 'پوشانده‌شده {n}', fn: 'جامانده {n}', fp: 'اشتباه {n}', pref: 'نمایان بماند {n}', extra: 'پوشش اضافی {n}' },
     modeNames: { masked: 'پوشانده‌شده', full: 'تصویر کامل', text: 'فقط متن' },
   },
   az: {
@@ -701,6 +719,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
     paste: 'Şəkil yapışdır',
     switchText: 'Yalnız mətnə keç',
     maskHint: 'Qara gizlətmə qutusu əlavə etmək üçün şəklin üzərində çəkin',
+    fpTapHint: 'Yanlış aşkarlama kimi işarələmək üçün boz qırıq çərçivələrə toxunun',
     undoMask: 'Gizlətməni geri al',
     clearImg: 'Şəkli sil',
     notePh: 'Əlavə qeyd (məs., tətbiq və ya buraxılmış/yanlış aşkarlama növü)',
@@ -721,7 +740,7 @@ export const FEEDBACK_COPY: Record<FeedbackLocale, FeedbackCopy> = {
       wrong_class: 'Yanlış sinif',
       other: 'Digər',
     },
-    legend: { masked: 'Gizlədilmiş {n}', fn: 'Buraxılmış {n}', fp: 'Yanlış {n}', extra: 'Əlavə gizlətmə {n}' },
+    legend: { masked: 'Gizlədilmiş {n}', fn: 'Buraxılmış {n}', fp: 'Yanlış {n}', pref: 'Görünən saxla {n}', extra: 'Əlavə gizlətmə {n}' },
     modeNames: { masked: 'Gizlədilmiş', full: 'Tam şəkil', text: 'Yalnız mətn' },
   },
 };

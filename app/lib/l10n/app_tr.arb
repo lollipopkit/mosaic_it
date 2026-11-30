@@ -166,5 +166,10 @@
   "retry": "Yeniden dene",
   "iosWirelessPromptTitle": "Kablosuz veri istemi",
   "iosWirelessPromptBody": "Sistem fotoğraf seçicisini açmak, iCloud küçük resimleri için bir iOS kablosuz veri istemini tetikleyebilir. MosaicIt ağ kullanmaz — “İzin Verme”ye dokunun.",
-  "continueAction": "Devam et"
+  "continueAction": "Devam et",
+  "feedbackExportPrompt": "Geri bildiriminiz, MosaicIt içindeki ücretsiz ve açık kaynaklı modeli herkes için daha iyi hale getirir.",
+  "feedbackWhyBrowserTitle": "Neden tarayıcıda gönderiliyor?",
+  "feedbackWhyBrowserBody": "MosaicIt ağ izni olmadan tamamen çevrimdışı çalışır ve doğrudan veri gönderemez. Seçiminiz cihazda bağlantı parçasına paketlenir ve son kontrol ile gönderim için sistem tarayıcısında açılır.",
+  "feedbackFpHint": "Yanlış pozitif olarak bildirmek için gri kesikli kutulara dokunun",
+  "feedbackMarkAllFp": "Tümünü işaretle"
 }

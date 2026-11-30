@@ -636,4 +636,22 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get continueAction => 'Weiter';
+
+  @override
+  String get feedbackExportPrompt =>
+      'Dein Feedback verbessert das integrierte kostenlose Open-Source-Modell von MosaicIt für alle Nutzer.';
+
+  @override
+  String get feedbackWhyBrowserTitle => 'Warum im Browser absenden?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt arbeitet vollständig offline ohne Netzwerkberechtigung und kann selbst keine Daten senden. Deine Auswahl wird lokal im Link-Fragment verpackt und zur endgültigen Prüfung im Systembrowser geöffnet.';
+
+  @override
+  String get feedbackFpHint =>
+      'Grau gestrichelte Rahmen antippen, um sie als Fehlalarm zu melden';
+
+  @override
+  String get feedbackMarkAllFp => 'Alle markieren';
 }

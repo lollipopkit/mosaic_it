@@ -622,4 +622,22 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get continueAction => 'Lanjutkan';
+
+  @override
+  String get feedbackExportPrompt =>
+      'Masukan Anda membantu menyempurnakan model sumber terbuka gratis bawaan MosaicIt untuk semua pengguna.';
+
+  @override
+  String get feedbackWhyBrowserTitle => 'Mengapa dikirim lewat browser?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt berjalan sepenuhnya luring tanpa izin jaringan sehingga tidak dapat mengirim data secara langsung. Pilihan Anda dikemas secara lokal ke fragmen tautan lalu dibuka di browser sistem untuk ditinjau dan dikirim.';
+
+  @override
+  String get feedbackFpHint =>
+      'Ketuk kotak putus-putus abu-abu untuk menandainya sebagai positif palsu';
+
+  @override
+  String get feedbackMarkAllFp => 'Tandai semua';
 }

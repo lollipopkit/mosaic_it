@@ -4,8 +4,14 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unseen/l10n/app_localizations.dart';
+import 'package:unseen/main.dart';
 import 'package:unseen/src/boxes.dart';
+import 'package:unseen/src/editor_menus.dart';
 import 'package:unseen/src/feedback.dart';
+import 'package:unseen/src/feedback_sheet.dart';
+import 'package:unseen/src/rust/api.dart';
+import 'package:unseen/src/settings.dart';
 
 void main() {
   late Directory tempDir;
@@ -227,5 +233,136 @@ void main() {
     expect(dParams.containsKey('i'), isFalse);
     expect(dParams['m'], '1');
     expect(decodeFeedbackWebPayload(deferred), equals(payload));
+  });
+
+  test('confirmAllFp and includeUncheckedCandidates for web handoff', () {
+    final draft = FeedbackDraft(shot: sampleShot());
+    expect(draft.excludedPreferenceCount, 2);
+
+    // Default payload omits unchecked_candidates; handoff payload includes scaled boxes.
+    final wire = draft.buildPayload(
+      modelId: 'm',
+      platform: 'ios',
+      uploadedSize: const Size(500, 1000),
+    );
+    expect(wire.containsKey('unchecked_candidates'), isFalse);
+
+    final handoff = draft.buildPayload(
+      modelId: 'm',
+      platform: 'ios',
+      uploadedSize: const Size(500, 1000),
+      includeUncheckedCandidates: true,
+    );
+    final cands = handoff['unchecked_candidates'] as List;
+    expect(cands.length, 2);
+    expect(cands[0]['initial_class'], 'avatar');
+    expect(cands[0]['bbox'], [10.0, 60.0, 80.0, 20.0]);
+    expect(cands[1]['initial_class'], 'finance');
+
+    draft.confirmAllFp();
+    expect(draft.excludedPreferenceCount, 0);
+    expect(draft.confirmedFp.length, 2);
+    expect(draft.tags, contains(FeedbackTag.falsePositive));
+
+    final afterAll = draft.buildPayload(
+      modelId: 'm',
+      platform: 'ios',
+      includeUncheckedCandidates: true,
+    );
+    expect(afterAll.containsKey('unchecked_candidates'), isFalse);
+    final fpDiffs = (afterAll['diffs'] as List)
+        .where((d) => d['kind'] == 'fp_confirmed')
+        .toList();
+    expect(fpDiffs.length, 2);
+  });
+
+  testWidgets('showExportSheet displays open-source report prompt and returns feedback target', (tester) async {
+    ExportTarget? picked;
+    final settings = AppSettings(fillStyle: FillStyle.solid, fillColor: 0x000000);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                picked = await showExportSheet(
+                  context,
+                  settings: settings,
+                  images: 1,
+                  regions: 3,
+                  feedbackDiffCount: 2,
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final l = await AppLocalizations.delegate.load(const Locale('zh'));
+    expect(find.text(l.feedbackTitle), findsOneWidget);
+    expect(find.text(l.feedbackExportPrompt), findsOneWidget);
+
+    await tester.tap(find.text(l.feedbackTitle));
+    await tester.pumpAndSettle();
+    expect(picked, ExportTarget.feedback);
+  });
+
+  testWidgets('showFeedbackSheet shows inline browser notice only on first time and marks seen on submit', (tester) async {
+    var markedSeen = false;
+    Uri? launchedUri;
+    Future<void> pumpSheet({required bool firstTime}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showFeedbackSheet(
+                  context,
+                  showFirstTimeBrowserNotice: firstTime,
+                  onBrowserNoticeSeen: () async => markedSeen = true,
+                  launchUri: (u) async {
+                    launchedUri = u;
+                    return true;
+                  },
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    final l = await AppLocalizations.delegate.load(const Locale('zh'));
+
+    // First time: notice is visible; launching marks it seen.
+    await pumpSheet(firstTime: true);
+    expect(find.text(l.feedbackWhyBrowserTitle), findsOneWidget);
+    expect(find.text(l.feedbackWhyBrowserBody), findsOneWidget);
+
+    await tester.tap(find.text(l.feedbackTagMissed));
+    await tester.pump();
+    await tester.tap(find.text(l.feedbackOpenWeb));
+    await tester.pumpAndSettle();
+
+    expect(launchedUri, isNotNull);
+    expect(markedSeen, isTrue);
+
+    // Returning user: notice is hidden.
+    await pumpSheet(firstTime: false);
+    expect(find.text(l.feedbackWhyBrowserTitle), findsNothing);
   });
 }

@@ -37,6 +37,13 @@ class SettingStore extends SqliteStore with ThemeSettings {
   /// Whether the one-time iOS China wireless-data prompt explanation has been shown.
   late final pickerNoticeSeen = propertyDefault('pickerNoticeSeen', false);
 
+  /// Whether the one-time explanation of why feedback opens in the system
+  /// browser has been dismissed by completing a browser handoff.
+  late final feedbackBrowserNoticeSeen = propertyDefault(
+    'feedbackBrowserNoticeSeen',
+    false,
+  );
+
   /// `ThresholdPreset` name: scales the model's thresholds.
   late final threshold = propertyDefault('threshold', 'medium');
 

@@ -166,5 +166,10 @@
   "retry": "다시 시도",
   "iosWirelessPromptTitle": "무선 데이터 안내",
   "iosWirelessPromptBody": "시스템 사진 선택기를 열 때 iCloud 썸네일로 인해 iOS 무선 데이터 허용 창이 뜰 수 있습니다. MosaicIt은 네트워크를 사용하지 않으므로 ‘허용 안 함’을 선택하세요.",
-  "continueAction": "계속"
+  "continueAction": "계속",
+  "feedbackExportPrompt": "보내주신 피드백은 MosaicIt에 내장된 무료 오픈소스 모델을 더 정확하게 만들어 모든 사용자에게 도움이 됩니다.",
+  "feedbackWhyBrowserTitle": "왜 브라우저에서 제출하나요?",
+  "feedbackWhyBrowserBody": "MosaicIt은 네트워크 권한이 없는 완전 오프라인 앱이므로 앱 안에서 직접 전송할 수 없습니다. 선택한 내용은 기기 내에서 링크 프래그먼트로 묶여 시스템 브라우저로 열리며, 웹에서 최종 확인 후 제출됩니다.",
+  "feedbackFpHint": "회색 점선 상자를 탭하여 오탐으로 표시할 수 있습니다",
+  "feedbackMarkAllFp": "모두 오탐 표시"
 }

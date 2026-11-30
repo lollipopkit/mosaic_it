@@ -616,4 +616,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get continueAction => '続ける';
+
+  @override
+  String get feedbackExportPrompt =>
+      'あなたのフィードバックにより、MosaicIt 内蔵の無料オープンソースモデルが改善され、すべてのユーザーに役立ちます。';
+
+  @override
+  String get feedbackWhyBrowserTitle => 'なぜブラウザで送信するのですか？';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt は完全オフラインでネットワーク権限を持たないため、アプリから直接送信できません。選択した内容は端末内でリンクのフラグメントにまとめられ、システムブラウザで内容を確認してから送信されます。';
+
+  @override
+  String get feedbackFpHint => '灰色の破線枠をタップすると誤検出として報告できます';
+
+  @override
+  String get feedbackMarkAllFp => 'すべて誤検出にする';
 }

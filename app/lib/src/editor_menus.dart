@@ -229,6 +229,8 @@ Future<ExportTarget?> showExportSheet(
   builder: (context) => StatefulBuilder(
     builder: (context, setSheet) {
       final l = AppLocalizations.of(context);
+      final scheme = Theme.of(context).colorScheme;
+      final textTheme = Theme.of(context).textTheme;
       final mobile = Platform.isIOS || Platform.isAndroid;
       void set(void Function(AppSettings) f) {
         setSheet(() => f(settings));
@@ -288,20 +290,71 @@ Future<ExportTarget?> showExportSheet(
             ),
           ),
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.flag_outlined),
-            title: Text(l.feedbackTitle),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (feedbackDiffCount > 0) ...[
-                  Badge.count(count: feedbackDiffCount),
-                  const SizedBox(width: 6),
-                ],
-                const Icon(Icons.chevron_right),
-              ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+            child: Material(
+              color: scheme.primary.withValues(alpha: 0.08),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: scheme.primary.withValues(alpha: 0.22),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.pop(context, ExportTarget.feedback),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.flag_outlined,
+                              size: 16,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l.feedbackTitle,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (feedbackDiffCount > 0) ...[
+                            Badge.count(count: feedbackDiffCount),
+                            const SizedBox(width: 6),
+                          ],
+                          Icon(
+                            Icons.chevron_right,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l.feedbackExportPrompt,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            onTap: () => Navigator.pop(context, ExportTarget.feedback),
           ),
         ],
       );

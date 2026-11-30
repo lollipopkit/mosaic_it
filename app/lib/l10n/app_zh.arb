@@ -166,5 +166,10 @@
   "retry": "重试",
   "iosWirelessPromptTitle": "无线数据弹窗提示",
   "iosWirelessPromptBody": "打开系统相册时，iOS 可能会因预览 iCloud 缩略图弹出「允许使用无线数据」提示。码住本身不联网，弹窗出现时直接选「不允许」即可。",
-  "continueAction": "继续"
+  "continueAction": "继续",
+  "feedbackExportPrompt": "你的反馈会让 MosaicIt 内置的开源免费模型越来越好，让所有用户都从中受益。",
+  "feedbackWhyBrowserTitle": "为什么需要在浏览器中反馈？",
+  "feedbackWhyBrowserBody": "MosaicIt 本身完全离线且零网络权限，无法在 App 内直接发送数据。点击下方按钮后，你选中的内容会在本机打包进链接片段并交由系统浏览器打开，在网页端确认后再提交。",
+  "feedbackFpHint": "点按灰色虚线框可标为「误检」上报",
+  "feedbackMarkAllFp": "全部标为误检"
 }

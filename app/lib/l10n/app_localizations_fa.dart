@@ -631,4 +631,22 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get continueAction => 'ادامه';
+
+  @override
+  String get feedbackExportPrompt =>
+      'بازخورد شما مدل رایگان و متن‌باز داخلی MosaicIt را برای همه کاربران بهتر می‌کند.';
+
+  @override
+  String get feedbackWhyBrowserTitle => 'چرا ارسال در مرورگر انجام می‌شود؟';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt کاملاً آفلاین و بدون دسترسی شبکه است و نمی‌تواند مستقیماً داده‌ای ارسال کند. انتخاب شما به‌صورت محلی در بخش پایانی نشانی اینترنتی قرار می‌گیرد و برای بررسی نهایی و ارسال در مرورگر سیستم باز می‌شود.';
+
+  @override
+  String get feedbackFpHint =>
+      'برای گزارش تشخیص اشتباه، روی کادرهای خاکستری نقطه‌چین بزنید';
+
+  @override
+  String get feedbackMarkAllFp => 'علامت‌گذاری همه';
 }

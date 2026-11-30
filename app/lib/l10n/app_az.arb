@@ -166,5 +166,10 @@
   "retry": "Yenidən cəhd et",
   "iosWirelessPromptTitle": "Simsiz məlumat sorğusu",
   "iosWirelessPromptBody": "Sistem foto seçicisini açmaq iCloud kiçik şəkilləri üçün iOS simsiz məlumat sorğusunu göstərə bilər. MosaicIt şəbəkədən istifadə etmir — “İcazə vermə” seçiminə toxunun.",
-  "continueAction": "Davam et"
+  "continueAction": "Davam et",
+  "feedbackExportPrompt": "Rəyiniz MosaicIt-in daxili pulsuz açıq mənbəli modelini bütün istifadəçilər üçün daha yaxşı edir.",
+  "feedbackWhyBrowserTitle": "Niyə brauzerdə göndərilir?",
+  "feedbackWhyBrowserBody": "MosaicIt şəbəkə icazəsi olmadan tam oflayn işləyir və birbaşa məlumat göndərə bilmir. Seçiminiz cihazda keçid fraqmentinə yığılır və yekun yoxlama ilə göndəriş üçün sistem brauzerində açılır.",
+  "feedbackFpHint": "Yanlış aşkarlama kimi bildirmək üçün boz qırıq çərçivələrə toxunun",
+  "feedbackMarkAllFp": "Hamısını işarələ"
 }

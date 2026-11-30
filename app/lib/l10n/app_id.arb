@@ -166,5 +166,10 @@
   "retry": "Coba lagi",
   "iosWirelessPromptTitle": "Permintaan data nirkabel",
   "iosWirelessPromptBody": "Membuka pemilih foto sistem dapat memunculkan permintaan data nirkabel iOS untuk gambar mini iCloud. MosaicIt tidak menggunakan jaringan — ketuk “Jangan Izinkan”.",
-  "continueAction": "Lanjutkan"
+  "continueAction": "Lanjutkan",
+  "feedbackExportPrompt": "Masukan Anda membantu menyempurnakan model sumber terbuka gratis bawaan MosaicIt untuk semua pengguna.",
+  "feedbackWhyBrowserTitle": "Mengapa dikirim lewat browser?",
+  "feedbackWhyBrowserBody": "MosaicIt berjalan sepenuhnya luring tanpa izin jaringan sehingga tidak dapat mengirim data secara langsung. Pilihan Anda dikemas secara lokal ke fragmen tautan lalu dibuka di browser sistem untuk ditinjau dan dikirim.",
+  "feedbackFpHint": "Ketuk kotak putus-putus abu-abu untuk menandainya sebagai positif palsu",
+  "feedbackMarkAllFp": "Tandai semua"
 }

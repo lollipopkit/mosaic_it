@@ -166,5 +166,10 @@
   "retry": "重試",
   "iosWirelessPromptTitle": "無線資料彈窗提示",
   "iosWirelessPromptBody": "開啟系統相簿時，iOS 可能會因預覽 iCloud 縮圖彈出「允許使用無線資料」提示。碼住本身不連網，彈窗出現時直接選「不允許」即可。",
-  "continueAction": "繼續"
+  "continueAction": "繼續",
+  "feedbackExportPrompt": "你的回饋會讓 MosaicIt 內建的開源免費模型越來越好，讓所有使用者都從中受益。",
+  "feedbackWhyBrowserTitle": "為什麼需要在瀏覽器中回饋？",
+  "feedbackWhyBrowserBody": "MosaicIt 本身完全離線且零網路權限，無法在 App 內直接傳送資料。點擊下方按鈕後，你選取的內容會在本機打包進連結片段並交由系統瀏覽器開啟，在網頁端確認後再提交。",
+  "feedbackFpHint": "點按灰色虛線框可標記為「誤檢」上報",
+  "feedbackMarkAllFp": "全部標為誤檢"
 }

@@ -16,6 +16,7 @@ import 'feedback.dart';
 import 'intro_page.dart';
 import 'platform_bridge.dart';
 import 'rust/api.dart';
+import 'store.dart';
 
 /// Opens the offline privacy-first feedback bottom sheet.
 ///
@@ -29,6 +30,8 @@ Future<bool?> showFeedbackSheet(
   Session? model,
   ModelInfo? info,
   Future<bool> Function(Uri uri)? launchUri,
+  bool? showFirstTimeBrowserNotice,
+  Future<void> Function()? onBrowserNoticeSeen,
 }) => showResizableSheet<bool>(
   context,
   restLimit: SheetScaffold.restLimit,
@@ -37,6 +40,8 @@ Future<bool?> showFeedbackSheet(
     model: model,
     info: info,
     launchUri: launchUri,
+    showFirstTimeBrowserNotice: showFirstTimeBrowserNotice,
+    onBrowserNoticeSeen: onBrowserNoticeSeen,
   ),
 );
 
@@ -46,12 +51,16 @@ class _FeedbackSheet extends StatefulWidget {
     required this.model,
     required this.info,
     required this.launchUri,
+    required this.showFirstTimeBrowserNotice,
+    required this.onBrowserNoticeSeen,
   });
 
   final Shot? initialShot;
   final Session? model;
   final ModelInfo? info;
   final Future<bool> Function(Uri uri)? launchUri;
+  final bool? showFirstTimeBrowserNotice;
+  final Future<void> Function()? onBrowserNoticeSeen;
 
   @override
   State<_FeedbackSheet> createState() => _FeedbackSheetState();
@@ -65,11 +74,31 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
         : FeedbackPrivacyMode.masked,
   );
   late final _noteCtrl = TextEditingController();
+  late final bool _showBrowserNotice =
+      widget.showFirstTimeBrowserNotice ?? !_readBrowserNoticeSeen();
   bool _preparing = false;
   bool _picking = false;
   String? _error;
 
   static final _mobile = Platform.isIOS || Platform.isAndroid;
+
+  static bool _readBrowserNoticeSeen() {
+    try {
+      return SettingStore.instance.feedbackBrowserNoticeSeen.get();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _markBrowserNoticeSeen() async {
+    if (widget.onBrowserNoticeSeen case final cb?) {
+      await cb();
+      return;
+    }
+    try {
+      await SettingStore.instance.feedbackBrowserNoticeSeen.set(true);
+    } catch (_) {}
+  }
 
   bool get _locked => _preparing || _picking;
 
@@ -267,6 +296,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
       final payload = snap.buildPayload(
         modelId: modelId,
         uploadedSize: uploadedSize,
+        includeUncheckedCandidates: true,
       );
       final uri = buildFeedbackWebUri(
         payload: payload,
@@ -280,6 +310,10 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
       if (!launched) {
         setState(() => _error = 'Could not open browser');
         return;
+      }
+      if (_showBrowserNotice) {
+        await _markBrowserNoticeSeen();
+        if (!mounted) return;
       }
       Navigator.pop(context, true);
     } catch (e) {
@@ -392,6 +426,46 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                     ),
                     const SizedBox(height: 8),
                     _PreviewLegend(draft: _draft),
+                    if (_draft.excludedPreferenceCount > 0) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          10,
+                          4,
+                          4,
+                          4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l.feedbackFpHint,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            TextButton(
+                              onPressed: _locked
+                                  ? null
+                                  : () => setState(() => _draft.confirmAllFp()),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                              child: Text(l.feedbackMarkAllFp),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                   ],
                   Wrap(
@@ -426,6 +500,50 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                     ),
                     onChanged: (v) => setState(() => _draft.note = v),
                   ),
+                  if (_showBrowserNotice) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                size: 17,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l.feedbackWhyBrowserTitle,
+                                  style: textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            l.feedbackWhyBrowserBody,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_error case final err?) ...[
                     const SizedBox(height: 6),
                     Text(

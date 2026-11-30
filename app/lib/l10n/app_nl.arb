@@ -166,5 +166,10 @@
   "retry": "Opnieuw proberen",
   "iosWirelessPromptTitle": "Melding voor draadloze gegevens",
   "iosWirelessPromptBody": "Het openen van de systeemfotokiezer kan op iOS een melding voor draadloze gegevens tonen voor iCloud-miniaturen. MosaicIt gebruikt geen netwerk — tik op ‘Sta niet toe’.",
-  "continueAction": "Doorgaan"
+  "continueAction": "Doorgaan",
+  "feedbackExportPrompt": "Je feedback verbetert het ingebouwde gratis opensourcemodel van MosaicIt voor alle gebruikers.",
+  "feedbackWhyBrowserTitle": "Waarom via de browser verzenden?",
+  "feedbackWhyBrowserBody": "MosaicIt werkt volledig offline zonder netwerkrechten en kan zelf geen gegevens versturen. Je selectie wordt lokaal in het linkfragment verpakt en in je systeembrowser geopend om daar definitief te verzenden.",
+  "feedbackFpHint": "Tik op grijze stippelkaders om ze als fout-positief te melden",
+  "feedbackMarkAllFp": "Alles markeren"
 }

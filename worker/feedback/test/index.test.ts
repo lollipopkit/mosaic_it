@@ -519,4 +519,17 @@ test('Feedback UI supports all 17 ServerBox locales without English placeholders
   }
   assert.match(html, /Object\.prototype\.hasOwnProperty\.call\(LOCALE_META, base\)/);
   assert.doesNotMatch(html, /LOCALE_META\[base\]/);
+  assert.match(html, /uncheckedCandidates/);
+  assert.match(html, /t\.legend\.pref/);
+  assert.match(html, /t\.fpTapHint/);
+
+  // Server validatePayload strips client-only unchecked_candidates if ever sent.
+  const stripped = validatePayload({
+    ...validMaskedPayload(),
+    unchecked_candidates: [{ bbox: [10, 20, 30, 40], initial_class: 'avatar', score: 0.7 }],
+  });
+  assert.equal(stripped.ok, true);
+  if (stripped.ok) {
+    assert.equal('unchecked_candidates' in stripped.data, false);
+  }
 });

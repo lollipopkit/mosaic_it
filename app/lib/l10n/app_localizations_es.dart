@@ -625,4 +625,22 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get continueAction => 'Continuar';
+
+  @override
+  String get feedbackExportPrompt =>
+      'Tus comentarios mejoran el modelo gratuito y de código abierto integrado en MosaicIt para todos los usuarios.';
+
+  @override
+  String get feedbackWhyBrowserTitle => '¿Por qué enviar desde el navegador?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt funciona totalmente sin conexión y sin permisos de red, por lo que no puede enviar datos directamente. Tu selección se empaqueta localmente en el fragmento del enlace y se abre en tu navegador para revisarla y enviarla.';
+
+  @override
+  String get feedbackFpHint =>
+      'Toca los recuadros grises discontinuos para marcarlos como falso positivo';
+
+  @override
+  String get feedbackMarkAllFp => 'Marcar todos';
 }

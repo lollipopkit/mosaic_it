@@ -619,4 +619,22 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get continueAction => 'Davam et';
+
+  @override
+  String get feedbackExportPrompt =>
+      'Rəyiniz MosaicIt-in daxili pulsuz açıq mənbəli modelini bütün istifadəçilər üçün daha yaxşı edir.';
+
+  @override
+  String get feedbackWhyBrowserTitle => 'Niyə brauzerdə göndərilir?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt şəbəkə icazəsi olmadan tam oflayn işləyir və birbaşa məlumat göndərə bilmir. Seçiminiz cihazda keçid fraqmentinə yığılır və yekun yoxlama ilə göndəriş üçün sistem brauzerində açılır.';
+
+  @override
+  String get feedbackFpHint =>
+      'Yanlış aşkarlama kimi bildirmək üçün boz qırıq çərçivələrə toxunun';
+
+  @override
+  String get feedbackMarkAllFp => 'Hamısını işarələ';
 }

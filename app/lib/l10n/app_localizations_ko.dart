@@ -615,4 +615,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get continueAction => '계속';
+
+  @override
+  String get feedbackExportPrompt =>
+      '보내주신 피드백은 MosaicIt에 내장된 무료 오픈소스 모델을 더 정확하게 만들어 모든 사용자에게 도움이 됩니다.';
+
+  @override
+  String get feedbackWhyBrowserTitle => '왜 브라우저에서 제출하나요?';
+
+  @override
+  String get feedbackWhyBrowserBody =>
+      'MosaicIt은 네트워크 권한이 없는 완전 오프라인 앱이므로 앱 안에서 직접 전송할 수 없습니다. 선택한 내용은 기기 내에서 링크 프래그먼트로 묶여 시스템 브라우저로 열리며, 웹에서 최종 확인 후 제출됩니다.';
+
+  @override
+  String get feedbackFpHint => '회색 점선 상자를 탭하여 오탐으로 표시할 수 있습니다';
+
+  @override
+  String get feedbackMarkAllFp => '모두 오탐 표시';
 }

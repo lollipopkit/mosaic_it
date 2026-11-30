@@ -1128,6 +1128,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue'**
   String get continueAction;
+
+  /// Prompt shown in the report card at the bottom of the export/share sheet encouraging users to help improve the built-in open-source model.
+  ///
+  /// In en, this message translates to:
+  /// **'Your feedback makes MosaicIt’s built-in free, open-source model better for everyone.'**
+  String get feedbackExportPrompt;
+
+  /// Title of the one-time inline notice in the feedback sheet explaining why submission happens in the system browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Why submit in your browser?'**
+  String get feedbackWhyBrowserTitle;
+
+  /// Body of the one-time inline notice explaining that MosaicIt is offline with zero network permissions and packages selected feedback locally into the URL fragment for the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'MosaicIt is fully offline with zero network permissions and cannot send data directly. Your selection is packaged locally into the link fragment and opened in your browser for final review and submission.'**
+  String get feedbackWhyBrowserBody;
+
+  /// Short hint under the feedback preview telling users they can tap grey dashed Keep-visible boxes to report them as false positives.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap grey dashed boxes to report as false positive'**
+  String get feedbackFpHint;
+
+  /// Compact button label to mark all unchecked boxes in the feedback preview as false positives.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all'**
+  String get feedbackMarkAllFp;
 }
 
 class _AppLocalizationsDelegate

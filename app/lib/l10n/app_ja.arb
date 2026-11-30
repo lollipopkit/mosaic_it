@@ -166,5 +166,10 @@
   "retry": "再試行",
   "iosWirelessPromptTitle": "ワイヤレスデータの確認について",
   "iosWirelessPromptBody": "システムの写真ピッカーを開くと、iCloud サムネイルの表示により iOS のワイヤレスデータ確認が表示されることがあります。MosaicIt は通信を行わないため「許可しない」を選択してください。",
-  "continueAction": "続ける"
+  "continueAction": "続ける",
+  "feedbackExportPrompt": "あなたのフィードバックにより、MosaicIt 内蔵の無料オープンソースモデルが改善され、すべてのユーザーに役立ちます。",
+  "feedbackWhyBrowserTitle": "なぜブラウザで送信するのですか？",
+  "feedbackWhyBrowserBody": "MosaicIt は完全オフラインでネットワーク権限を持たないため、アプリから直接送信できません。選択した内容は端末内でリンクのフラグメントにまとめられ、システムブラウザで内容を確認してから送信されます。",
+  "feedbackFpHint": "灰色の破線枠をタップすると誤検出として報告できます",
+  "feedbackMarkAllFp": "すべて誤検出にする"
 }

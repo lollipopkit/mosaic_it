@@ -166,5 +166,10 @@
   "retry": "Tentar novamente",
   "iosWirelessPromptTitle": "Aviso de dados sem fio",
   "iosWirelessPromptBody": "Ao abrir o seletor de fotos do sistema, o iOS pode exibir um aviso de dados para miniaturas do iCloud. O MosaicIt não usa rede — toque em “Não Permitir”.",
-  "continueAction": "Continuar"
+  "continueAction": "Continuar",
+  "feedbackExportPrompt": "Seu feedback melhora o modelo gratuito e de código aberto integrado ao MosaicIt para todos os usuários.",
+  "feedbackWhyBrowserTitle": "Por que enviar pelo navegador?",
+  "feedbackWhyBrowserBody": "O MosaicIt funciona totalmente offline e sem permissões de rede, portanto não pode enviar dados diretamente. Sua seleção é empacotada localmente no fragmento do link e aberta no navegador para revisão e envio.",
+  "feedbackFpHint": "Toque nas caixas cinzas tracejadas para marcar como falso positivo",
+  "feedbackMarkAllFp": "Marcar tudo"
 }

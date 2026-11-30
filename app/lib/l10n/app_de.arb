@@ -166,5 +166,10 @@
   "retry": "Erneut versuchen",
   "iosWirelessPromptTitle": "Hinweis zu WLAN- & Mobilfunkdaten",
   "iosWirelessPromptBody": "Beim Öffnen der System-Fotoauswahl zeigt iOS ggf. eine Datenabfrage für iCloud-Vorschaubilder. MosaicIt nutzt kein Netzwerk – tippe auf „Nicht erlauben“.",
-  "continueAction": "Weiter"
+  "continueAction": "Weiter",
+  "feedbackExportPrompt": "Dein Feedback verbessert das integrierte kostenlose Open-Source-Modell von MosaicIt für alle Nutzer.",
+  "feedbackWhyBrowserTitle": "Warum im Browser absenden?",
+  "feedbackWhyBrowserBody": "MosaicIt arbeitet vollständig offline ohne Netzwerkberechtigung und kann selbst keine Daten senden. Deine Auswahl wird lokal im Link-Fragment verpackt und zur endgültigen Prüfung im Systembrowser geöffnet.",
+  "feedbackFpHint": "Grau gestrichelte Rahmen antippen, um sie als Fehlalarm zu melden",
+  "feedbackMarkAllFp": "Alle markieren"
 }

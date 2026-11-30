@@ -119,6 +119,7 @@ class FeedbackSnapshot {
     required this.maskedRegions,
     required this.missedEntries,
     required this.confirmedFpEntries,
+    this.uncheckedEntries = const [],
     required this.excludedPreferenceCount,
     required this.tags,
     required this.note,
@@ -132,6 +133,8 @@ class FeedbackSnapshot {
   missedEntries;
   final List<({Rect rect, String initialClass, double? score})>
   confirmedFpEntries;
+  final List<({Rect rect, String initialClass, double? score})>
+  uncheckedEntries;
   final int excludedPreferenceCount;
   final List<FeedbackTag> tags;
   final String? note;
@@ -159,16 +162,24 @@ class FeedbackSnapshot {
   }
 
   /// Builds the `unseen.feedback.v1` JSON payload matching the Worker schema.
+  ///
+  /// When [includeUncheckedCandidates] is true (used only for the client-side
+  /// browser `#fragment` handoff), appends `unchecked_candidates` so the web
+  /// preview can render grey dashed `Keep visible` boxes and let the user
+  /// promote them to `fp_confirmed` before final submission (stripped before
+  /// `POST /v1/feedback`).
   Map<String, dynamic> buildPayload({
     required String modelId,
     String? platform,
     String version = feedbackAppVersion,
     Size? uploadedSize,
+    bool includeUncheckedCandidates = false,
   }) {
     final isText = mode == FeedbackPrivacyMode.text;
     final src = sourceSize;
     final dst = src == null ? null : (uploadedSize ?? src);
     final diffs = <Map<String, dynamic>>[];
+    final uncheckedCandidates = <Map<String, dynamic>>[];
 
     if (!isText && src != null && dst != null) {
       for (final e in missedEntries) {
@@ -196,6 +207,21 @@ class FeedbackSnapshot {
           if (e.score != null)
             'score': double.parse(e.score!.clamp(0.0, 1.0).toStringAsFixed(4)),
         });
+      }
+      if (includeUncheckedCandidates) {
+        for (final e in uncheckedEntries) {
+          if (uncheckedCandidates.length >= feedbackMaxBoxes) break;
+          final bbox = _bboxFor(e.rect, src, dst);
+          if (bbox == null) continue;
+          uncheckedCandidates.add({
+            'bbox': bbox,
+            'initial_class': _capLen(e.initialClass, feedbackMaxClassLen),
+            if (e.score != null)
+              'score': double.parse(
+                e.score!.clamp(0.0, 1.0).toStringAsFixed(4),
+              ),
+          });
+        }
       }
     }
 
@@ -229,6 +255,8 @@ class FeedbackSnapshot {
       'excluded_preference_count': isText
           ? 0
           : excludedPreferenceCount.clamp(0, feedbackMaxExcludedPrefs),
+      if (includeUncheckedCandidates && uncheckedCandidates.isNotEmpty)
+        'unchecked_candidates': uncheckedCandidates,
     };
   }
 }
@@ -345,6 +373,14 @@ class FeedbackDraft {
     }
   }
 
+  /// Marks every unchecked model box as a confirmed false positive.
+  void confirmAllFp() {
+    final unchecked = uncheckedModelBoxes;
+    if (unchecked.isEmpty) return;
+    confirmedFp.addAll(unchecked);
+    tags.add(FeedbackTag.falsePositive);
+  }
+
   void toggleUserMaskedFn(EditBox b) {
     if (!userMaskedFn.remove(b)) {
       userMaskedFn.add(b);
@@ -398,6 +434,11 @@ class FeedbackDraft {
           if (confirmedFp.contains(b))
             (rect: b.rect, initialClass: b.initialClass, score: b.score),
       ]),
+      uncheckedEntries: List.unmodifiable([
+        for (final b in uncheckedModelBoxes)
+          if (!confirmedFp.contains(b))
+            (rect: b.rect, initialClass: b.initialClass, score: b.score),
+      ]),
       excludedPreferenceCount: excludedPreferenceCount,
       tags: List.unmodifiable(tags),
       note: trimmedNote,
@@ -410,10 +451,12 @@ class FeedbackDraft {
     String? platform,
     String version = feedbackAppVersion,
     Size? uploadedSize,
+    bool includeUncheckedCandidates = false,
   }) => snapshot().buildPayload(
     modelId: modelId,
     platform: platform,
     version: version,
     uploadedSize: uploadedSize,
+    includeUncheckedCandidates: includeUncheckedCandidates,
   );
 }
