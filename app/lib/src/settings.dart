@@ -15,7 +15,6 @@ import 'intro_page.dart';
 import 'l10n.dart';
 import 'model_store.dart';
 import 'rust/api.dart';
-import 'sheet_title_bar.dart';
 import 'store.dart';
 
 import 'package:fl_lib/fl_lib.dart'
@@ -448,8 +447,7 @@ Future<void> showDefaultClassesSheet(
       final allOn = classes.every((c) => !off.contains(c));
       final noneOn = classes.every(off.contains);
       return SheetScaffold.rows(
-        headerPadding: SheetTitleBar.padding,
-        header: SheetTitleBar(l.selectedByDefault),
+        title: Text(l.selectedByDefault),
         actions: [
           TextButton(
             onPressed: allOn
@@ -495,8 +493,7 @@ Future<AppIcon?> showAppIconSheet(BuildContext context, AppIcon current) =>
     showResizableSheet<AppIcon>(
       context,
       builder: (context) => SheetScaffold(
-        headerPadding: SheetTitleBar.padding,
-        header: SheetTitleBar(AppLocalizations.of(context).appIcon),
+        title: Text(AppLocalizations.of(context).appIcon),
         contentPadding: EdgeInsets.zero,
         child: SingleChildScrollView(child: AppIconPicker(current: current)),
       ),
@@ -512,8 +509,7 @@ Future<void> showFillSheet(
   restLimit: SheetScaffold.restLimit,
   builder: (context) => StatefulBuilder(
     builder: (context, setSheet) => SheetScaffold(
-      headerPadding: SheetTitleBar.padding,
-      header: SheetTitleBar(AppLocalizations.of(context).fillStyle),
+      title: Text(AppLocalizations.of(context).fillStyle),
       contentPadding: EdgeInsets.zero,
       child: SingleChildScrollView(
         child: FillPicker(

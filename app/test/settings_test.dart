@@ -30,7 +30,7 @@ const _all18Classes = [
 
 void main() {
   testWidgets(
-    'showDefaultClassesSheet respects top safe area when resting and fully expanded, toggles single/all/none, and closes',
+    'showDefaultClassesSheet uses ResizableSheet safely below status bar and toggles single/all/none',
     (tester) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(393, 852);
@@ -71,7 +71,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      // Sheet rests below the top status bar / Dynamic Island safe area.
+      // Sheet rests at ~60% height below the top status bar / Dynamic Island.
       final sheetFinder = find.byType(ResizableSheet);
       expect(sheetFinder, findsOneWidget);
       final restTop = tester.getTopLeft(sheetFinder).dy;
@@ -113,17 +113,19 @@ void main() {
       }
       expect(settings.offClasses, contains('custom_unlisted'));
 
-      // Explicit close button dismisses the sheet.
-      final closeBtn = find.byIcon(Icons.close);
-      expect(closeBtn, findsOneWidget);
-      await tester.tap(closeBtn);
+      // Dragging down from expanded returns to rest height, then tapping the barrier dismisses.
+      await tester.drag(find.byType(SheetGrip), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(sheetFinder, findsOneWidget);
+      expect(tester.getTopLeft(sheetFinder).dy, closeTo(restTop, 1.0));
+      await tester.tapAt(const Offset(20, 100));
       await tester.pumpAndSettle();
       expect(sheetFinder, findsNothing);
     },
   );
 
   testWidgets(
-    'showAppIconSheet respects top safe area, returns tapped icon, and closes cleanly',
+    'showAppIconSheet uses ResizableSheet safely below status bar and returns tapped icon',
     (tester) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(393, 852);
@@ -166,11 +168,11 @@ void main() {
       expect(sheetFinder, findsNothing);
       expect(picked, equals(AppIcon.values[1]));
 
-      // Re-open and dismiss with explicit close button.
+      // Re-open and dismiss via barrier tap.
       picked = AppIcon.wine;
       await tester.tap(find.text('open-icon'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tapAt(const Offset(20, 100));
       await tester.pumpAndSettle();
       expect(sheetFinder, findsNothing);
       expect(picked, isNull);
