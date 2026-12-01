@@ -15,6 +15,7 @@ import 'intro_page.dart';
 import 'l10n.dart';
 import 'model_store.dart';
 import 'rust/api.dart';
+import 'sheet_title_bar.dart';
 import 'store.dart';
 
 import 'package:fl_lib/fl_lib.dart'
@@ -193,11 +194,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _pickIcon(AppIcon current) async {
-    final icon = await showModalBottomSheet<AppIcon>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => AppIconPicker(current: current),
-    );
+    final icon = await showAppIconSheet(context, current);
     if (icon == null || icon == current) return;
     try {
       await LauncherIcon.set(icon);
@@ -234,38 +231,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _pickStyle() =>
       showFillSheet(context, widget.settings, () => setState(() {}));
 
-  Future<void> _pickClasses() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setSheet) {
-        final l = AppLocalizations.of(context);
-        final off = widget.settings.offClasses;
-        return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final c in widget.classes)
-                CheckboxListTile(
-                  title: Text(classLabel(l, c)),
-                  value: !off.contains(c),
-                  dense: true,
-                  onChanged: (on) {
-                    _set(
-                      (s) => s.offClasses = on == true
-                          ? ({...off}..remove(c))
-                          : {...off, c},
-                    );
-                    setSheet(() {});
-                  },
-                ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
+  Future<void> _pickClasses() =>
+      showDefaultClassesSheet(context, widget.settings, widget.classes, _set);
 
   @override
   Widget build(BuildContext context) {
@@ -466,6 +433,75 @@ class _AppearancePageState extends State<_AppearancePage> {
   }
 }
 
+/// Picks which model classes are pre-selected by default.
+Future<void> showDefaultClassesSheet(
+  BuildContext context,
+  AppSettings settings,
+  List<String> classes,
+  void Function(void Function(AppSettings)) update,
+) => showResizableSheet<void>(
+  context,
+  builder: (context) => StatefulBuilder(
+    builder: (context, setSheet) {
+      final l = AppLocalizations.of(context);
+      final off = settings.offClasses;
+      final allOn = classes.every((c) => !off.contains(c));
+      final noneOn = classes.every(off.contains);
+      return SheetScaffold.rows(
+        headerPadding: SheetTitleBar.padding,
+        header: SheetTitleBar(l.selectedByDefault),
+        actions: [
+          TextButton(
+            onPressed: allOn
+                ? null
+                : () {
+                    update((s) => s.offClasses = {...off}..removeAll(classes));
+                    setSheet(() {});
+                  },
+            child: Text(l.selectAll),
+          ),
+          TextButton(
+            onPressed: noneOn
+                ? null
+                : () {
+                    update((s) => s.offClasses = {...off, ...classes});
+                    setSheet(() {});
+                  },
+            child: Text(l.selectNone),
+          ),
+        ],
+        rows: [
+          for (final c in classes)
+            CheckboxListTile(
+              title: Text(classLabel(l, c)),
+              value: !off.contains(c),
+              onChanged: (on) {
+                update(
+                  (s) => s.offClasses = on == true
+                      ? ({...off}..remove(c))
+                      : {...off, c},
+                );
+                setSheet(() {});
+              },
+            ),
+        ],
+      );
+    },
+  ),
+);
+
+/// Picks the app launcher icon colourway.
+Future<AppIcon?> showAppIconSheet(BuildContext context, AppIcon current) =>
+    showResizableSheet<AppIcon>(
+      context,
+      builder: (context) => SheetScaffold(
+        headerPadding: SheetTitleBar.padding,
+        header: SheetTitleBar(AppLocalizations.of(context).appIcon),
+        contentPadding: EdgeInsets.zero,
+        child: SingleChildScrollView(child: AppIconPicker(current: current)),
+      ),
+    );
+
 /// The fill styles and colours, saving each change to [settings].
 Future<void> showFillSheet(
   BuildContext context,
@@ -476,7 +512,8 @@ Future<void> showFillSheet(
   restLimit: SheetScaffold.restLimit,
   builder: (context) => StatefulBuilder(
     builder: (context, setSheet) => SheetScaffold(
-      title: Text(AppLocalizations.of(context).fillStyle),
+      headerPadding: SheetTitleBar.padding,
+      header: SheetTitleBar(AppLocalizations.of(context).fillStyle),
       contentPadding: EdgeInsets.zero,
       child: SingleChildScrollView(
         child: FillPicker(

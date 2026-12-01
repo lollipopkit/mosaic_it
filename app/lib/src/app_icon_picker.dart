@@ -67,36 +67,35 @@ class AppIconPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ring = Theme.of(context).colorScheme.primary;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final icon in AppIcon.values)
-              Semantics(
-                button: true,
-                selected: icon == current,
-                label:
-                    '${AppLocalizations.of(context).appIcon} ${icon.index + 1}',
-                child: GestureDetector(
-                  onTap: () => Navigator.of(context).pop(icon),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        width: 2,
-                        color: icon == current ? ring : Colors.transparent,
-                      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(17, 8, 17, 16),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final icon in AppIcon.values)
+            Semantics(
+              button: true,
+              selected: icon == current,
+              label:
+                  '${AppLocalizations.of(context).appIcon} ${icon.index + 1}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.of(context).pop(icon),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      width: 2,
+                      color: icon == current ? ring : Colors.transparent,
                     ),
-                    child: AppIconPreview(icon, size: 64),
                   ),
+                  child: AppIconPreview(icon, size: 64),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

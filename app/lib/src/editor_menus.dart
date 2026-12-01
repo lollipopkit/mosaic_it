@@ -12,8 +12,7 @@ import 'package:fl_lib/fl_lib.dart'
         SheetChoiceTile,
         SheetScaffold,
         SwitchX,
-        showResizableSheet,
-        showRowsSheet;
+        showResizableSheet;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -23,6 +22,7 @@ import 'editor.dart';
 import 'l10n.dart';
 import 'platform_bridge.dart';
 import 'settings.dart';
+import 'sheet_title_bar.dart';
 
 /// The first entry of a box's menu: its class (and score), to change it.
 ContextMenuAction classAction(
@@ -101,18 +101,21 @@ Future<String?> showClassSheet(
   String current,
 ) {
   final l = AppLocalizations.of(context);
-  return showRowsSheet<String>(
+  return showResizableSheet<String>(
     context,
-    title: l.pickClass,
-    rows: (context) => [
-      for (final c in classes)
-        SheetChoiceTile(
-          leading: ClassDot(c),
-          title: classLabel(l, c),
-          selected: c == current,
-          onTap: () => Navigator.pop(context, c),
-        ),
-    ],
+    builder: (context) => SheetScaffold.rows(
+      headerPadding: SheetTitleBar.padding,
+      header: SheetTitleBar(l.pickClass),
+      rows: [
+        for (final c in classes)
+          SheetChoiceTile(
+            leading: ClassDot(c),
+            title: classLabel(l, c),
+            selected: c == current,
+            onTap: () => Navigator.pop(context, c),
+          ),
+      ],
+    ),
   );
 }
 
@@ -162,21 +165,24 @@ class _RegionSheetState extends State<_RegionSheet> {
     }
     final selected = boxes.where((e) => e.$2.selected).length;
     return SheetScaffold.rows(
-      title: Text('${l.regionsTooltip}  $selected / ${boxes.length}'),
-      header: _s.shots.length > 1
-          ? SegmentedTabs<bool>(
-              expand: true,
-              segments: [
-                SegmentedTab(value: false, label: l.thisImage),
-                SegmentedTab(
-                  value: true,
-                  label: l.allImagesCount(_s.shots.length),
-                ),
-              ],
-              selected: _all,
-              onSelected: (v) => setState(() => _all = v),
-            )
-          : null,
+      headerPadding: SheetTitleBar.padding,
+      header: SheetTitleBar(
+        '${l.regionsTooltip}  $selected / ${boxes.length}',
+        below: _s.shots.length > 1
+            ? SegmentedTabs<bool>(
+                expand: true,
+                segments: [
+                  SegmentedTab(value: false, label: l.thisImage),
+                  SegmentedTab(
+                    value: true,
+                    label: l.allImagesCount(_s.shots.length),
+                  ),
+                ],
+                selected: _all,
+                onSelected: (v) => setState(() => _all = v),
+              )
+            : null,
+      ),
       actions: [
         TextButton(
           onPressed: selected == boxes.length ? null : () => _set(boxes, true),
@@ -249,7 +255,8 @@ Future<ExportTarget?> showExportSheet(
           : 0;
       String sideLabel(int px) => px == 0 ? l.sizeOriginal : l.sizePixels(px);
       return SheetScaffold.rows(
-        title: Text(l.exportSummary(images, regions)),
+        headerPadding: SheetTitleBar.padding,
+        header: SheetTitleBar(l.exportSummary(images, regions)),
         rows: [
           if (images == 1 && PlatformBridge.supportsCopyImage)
             target(ExportTarget.copy, l.copyImage, Icons.copy_outlined),
@@ -389,9 +396,12 @@ Future<CheckAction?> showCheckSheet(
       CheckReason.fillShowsThrough => l.reasonFillShowsThrough,
     };
     return SheetScaffold(
-      title: Text(l.exportCheckTitle(areas.length)),
-      header: Text(
-        index == null ? l.exportCheckBody : l.exportCheckBodyOf(index),
+      headerPadding: SheetTitleBar.padding,
+      header: SheetTitleBar(
+        l.exportCheckTitle(areas.length),
+        below: Text(
+          index == null ? l.exportCheckBody : l.exportCheckBodyOf(index),
+        ),
       ),
       actions: [
         TextButton(
