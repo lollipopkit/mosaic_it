@@ -32,7 +32,7 @@ export const fa: Copy = {
     title: 'طراحی‌شده برای پوشاندن سریع و قابل‌راستی‌آزمایی.',
     cards: [
       {
-        tag: 'MosaicIt 0.6.0',
+        tag: 'MosaicIt 0.7.0',
         title: 'تشخیص سریع و کم‌مصرف روی ANE / GPU',
         description:
           'وزن‌های داخلی و سبک FP16 روی Apple Neural Engine (ANE / NPU از طریق CoreML) و GPU موبایل اندروید (LiteRT) اجرا می‌شوند تا استنتاج سریع در مقیاس میلی‌ثانیه و کم‌مصرف ارائه دهند؛ ۱۸ دسته داده شخصی و چهره‌های YuNet مستقیماً بدون OCR یا تطبیق واژه‌نامه و regex شناسایی می‌شوند.',

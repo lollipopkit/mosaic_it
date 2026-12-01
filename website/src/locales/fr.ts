@@ -32,7 +32,7 @@ export const fr: Copy = {
     title: 'Conçu pour un masquage rapide et vérifiable.',
     cards: [
       {
-        tag: 'MosaicIt 0.6.0',
+        tag: 'MosaicIt 0.7.0',
         title: 'Détection rapide et sobre sur ANE / GPU',
         description:
           'Les poids FP16 légers intégrés s’exécutent sur l’Apple Neural Engine (ANE / NPU via CoreML) et le GPU mobile Android (LiteRT) pour une inférence en quelques millisecondes, économe en batterie : 18 classes de données personnelles et visages YuNet détectés sans OCR, dictionnaires ni regex.',

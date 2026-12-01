@@ -32,7 +32,7 @@ export const zhCN: Copy = {
     title: '快速、可验证的本地打码工作流。',
     cards: [
       {
-        tag: 'MosaicIt 0.6.0',
+        tag: 'MosaicIt 0.7.0',
         title: 'ANE / GPU 低功耗高速检测',
         description:
           '内置轻量 FP16 视觉模型，在 Apple 端运行于神经网络引擎（ANE / NPU，CoreML）、在 Android 端运行于移动端 GPU（LiteRT），毫秒级响应且省电；直接识别 18 类隐私区域与 YuNet 人脸，不依赖 OCR 或传统词库与正则匹配。',
