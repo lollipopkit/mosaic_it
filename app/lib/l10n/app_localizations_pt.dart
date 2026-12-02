@@ -340,6 +340,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get split => 'Dividir';
 
   @override
+  String get contourMask => 'Máscara de contorno';
+
+  @override
+  String get boxMask => 'Máscara retangular';
+
+  @override
   String get mergeHint =>
       'Toque em outra caixa para torná-la parte do mesmo valor';
 

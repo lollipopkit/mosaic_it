@@ -353,6 +353,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get split => 'Trennen';
 
   @override
+  String get contourMask => 'Konturmaske';
+
+  @override
+  String get boxMask => 'Rechteckmaske';
+
+  @override
   String get mergeHint =>
       'Tippe auf einen anderen Rahmen, um ihn Teil desselben Werts zu machen';
 

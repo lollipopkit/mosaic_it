@@ -372,6 +372,14 @@
   "@split": {
     "description": "Box menu item: undo a merge; each line becomes a value of its own again."
   },
+  "contourMask": "Contour mask",
+  "@contourMask": {
+    "description": "Box menu item: follow the person silhouette contour instead of a rectangle."
+  },
+  "boxMask": "Rectangle mask",
+  "@boxMask": {
+    "description": "Box menu item: redact the full bounding box instead of following the silhouette contour."
+  },
   "mergeHint": "Tap another box to make it part of the same value",
   "@mergeHint": {
     "description": "Banner while merging: tap another box to make it part of the same value as the selected one."

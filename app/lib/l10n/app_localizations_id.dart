@@ -337,6 +337,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get split => 'Pisahkan';
 
   @override
+  String get contourMask => 'Masker kontur';
+
+  @override
+  String get boxMask => 'Masker persegi panjang';
+
+  @override
   String get mergeHint =>
       'Ketuk kotak lain untuk menjadikannya bagian dari nilai yang sama';
 

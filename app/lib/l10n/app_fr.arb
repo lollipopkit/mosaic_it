@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "Pourquoi envoyer via le navigateur ?",
   "feedbackWhyBrowserBody": "MosaicIt est entièrement hors ligne et sans autorisation réseau, il ne peut donc rien envoyer lui-même. Votre sélection est préparée localement dans le fragment du lien puis ouverte dans votre navigateur pour validation finale.",
   "feedbackFpHint": "Touchez les cadres gris en pointillés pour les signaler comme faux positifs",
-  "feedbackMarkAllFp": "Tout marquer"
+  "feedbackMarkAllFp": "Tout marquer",
+  "contourMask": "Masque de contour",
+  "boxMask": "Masque rectangulaire"
 }

@@ -90,6 +90,8 @@
   "licenses": "开源许可",
   "merge": "合并",
   "split": "拆分",
+  "contourMask": "轮廓马赛克",
+  "boxMask": "矩形马赛克",
   "mergeHint": "点另一个框，与选中的框合并为同一个值",
   "classOrganization": "组织名称",
   "classDeviceId": "设备标识",

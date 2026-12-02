@@ -90,6 +90,8 @@
   "licenses": "開放原始碼授權條款",
   "merge": "合併",
   "split": "拆分",
+  "contourMask": "輪廓馬賽克",
+  "boxMask": "矩形馬賽克",
   "mergeHint": "輕點另一個選取框，使其成為同一數值的一部分",
   "classOrganization": "組織名稱",
   "classDeviceId": "裝置識別碼",

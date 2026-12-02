@@ -341,6 +341,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get split => 'Séparer';
 
   @override
+  String get contourMask => 'Masque de contour';
+
+  @override
+  String get boxMask => 'Masque rectangulaire';
+
+  @override
   String get mergeHint =>
       'Touchez un autre cadre pour l\'ajouter à la même valeur';
 

@@ -667,6 +667,18 @@ abstract class AppLocalizations {
   /// **'Split'**
   String get split;
 
+  /// Box menu item: follow the person silhouette contour instead of a rectangle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contour mask'**
+  String get contourMask;
+
+  /// Box menu item: redact the full bounding box instead of following the silhouette contour.
+  ///
+  /// In en, this message translates to:
+  /// **'Rectangle mask'**
+  String get boxMask;
+
   /// Banner while merging: tap another box to make it part of the same value as the selected one.
   ///
   /// In en, this message translates to:

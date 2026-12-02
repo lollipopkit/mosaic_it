@@ -669,6 +669,10 @@ impl Backend for LiteRtBackend {
 /// ONNX Runtime).
 const YUNET: &[u8] = include_bytes!("../models/yunet/face_detection_yunet_2026may.tflite");
 
+/// MediaPipe Selfie Segmenter (Google, Apache-2.0: `models/selfie_seg/LICENSE`),
+/// pure-standard LiteRT NCHW export (`[1, 3, 256, 256] -> [1, 1, 256, 256]`).
+const SELFIE_SEG: &[u8] = include_bytes!("../models/selfie_seg/selfie_segmenter.tflite");
+
 /// The bundled face detector, on the CPU of the LiteRT in `opts`: its input
 /// follows each image's size, and a GPU would compile the graph again for
 /// every size.
@@ -681,6 +685,20 @@ pub fn face_detector(opts: &LiteRtOptions) -> Result<FaceDetector> {
     };
     Ok(FaceDetector::new(Box::new(LiteRtBackend::load_model(
         LiteRtModel::Static(YUNET),
+        &opts,
+    )?)))
+}
+
+/// The bundled person contour segmenter on LiteRT CPU (256x256 fixed input).
+pub fn person_segmenter(opts: &LiteRtOptions) -> Result<unseen_core::PersonSegmenter> {
+    let opts = LiteRtOptions {
+        library: opts.library.clone(),
+        cpu_only: true,
+        cache_dir: None,
+        resize: false,
+    };
+    Ok(unseen_core::PersonSegmenter::new(Box::new(LiteRtBackend::load_model(
+        LiteRtModel::Static(SELFIE_SEG),
         &opts,
     )?)))
 }

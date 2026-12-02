@@ -43,12 +43,15 @@ class EditBox {
     this.score,
     this.review = false,
     this.suggested = false,
+    this.mask,
+    bool? useMask,
   }) : angle = canonicalizeAngle(angle),
        initialAngle = canonicalizeAngle(angle),
        initialSelected = selected,
        shownSelected = selected,
        initialClass = className,
-       initialRect = rect;
+       initialRect = rect,
+       useMask = useMask ?? (mask != null);
 
   factory EditBox.fromRegion(
     Region r, {
@@ -61,6 +64,7 @@ class EditBox {
     selected: r.state == RegionState.selected,
     review: r.state == RegionState.review,
     suggested: r.state == RegionState.suggested,
+    mask: r.rect.mask,
     source: source,
   );
 
@@ -80,6 +84,12 @@ class EditBox {
   /// Of a class off by default: shown unselected, not highlighted.
   final bool suggested;
   bool selected;
+
+  /// Optional contour silhouette mask (e.g. for `person`), in local box frame.
+  RegionMaskData? mask;
+
+  /// When true and [mask] is present, redaction follows the silhouette contour.
+  bool useMask;
 
   /// Boxes with the same group are one value printed over several lines (one
   /// box per line); null: a value of its own.
@@ -170,6 +180,7 @@ class EditBox {
     right: rect.right,
     bottom: rect.bottom,
     angle: angle,
+    mask: useMask ? mask : null,
   );
 
   double get area => math.max(0.0, rect.width) * math.max(0.0, rect.height);

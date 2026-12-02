@@ -87,7 +87,12 @@ class BoxEditor extends StatefulWidget {
     this.onMergePick,
     this.fitPadding = EdgeInsets.zero,
     this.peekOriginal = false,
+    this.onNeedMask,
   });
+
+  /// Called when a `person` box is newly drawn, tapped from hidden/suggested,
+  /// or resized/moved/rotated so the parent can compute a fresh contour mask.
+  final ValueChanged<EditBox>? onNeedMask;
 
   /// Kept clear when the image is fitted: what floats over the editor. The
   /// image still pans under it.
@@ -229,7 +234,7 @@ class _BoxEditorState extends State<BoxEditor> {
     final path = _shot.image.path;
     final key = f == null
         ? null
-        : '$path ${f.style} ${f.color} ${f.seed} ${[for (final r in selected) '${r.left},${r.top},${r.right},${r.bottom}@${r.angle.toStringAsFixed(4)}'].join(';')}';
+        : '$path ${f.style} ${f.color} ${f.seed} ${[for (final r in selected) '${r.left},${r.top},${r.right},${r.bottom}@${r.angle.toStringAsFixed(4)}#${r.mask == null ? 0 : identityHashCode(r.mask)}'].join(';')}';
     if (key == _previewKey) return;
     _previewKey = key;
     _previewTimer?.cancel();
@@ -388,6 +393,19 @@ class _BoxEditorState extends State<BoxEditor> {
     if (!_recorded && g is! _Draw) {
       _s.record();
       _recorded = true;
+      // Clear any stale contour mask before geometry changes so an edited box
+      // never paints an offset silhouette; `_end` requests a fresh mask.
+      final movedBox = switch (g) {
+        _Move(:final box) => box,
+        _Resize(:final box) => box,
+        _Rotate(:final box) => box,
+        _Draw() => null,
+      };
+      if (movedBox != null && movedBox.mask != null) {
+        movedBox
+          ..mask = null
+          ..useMask = false;
+      }
     }
     setState(() {
       switch (g) {
@@ -486,8 +504,18 @@ class _BoxEditorState extends State<BoxEditor> {
       );
       _shot.boxes.add(b);
       _s.changed();
+      if (b.className == 'person') widget.onNeedMask?.call(b);
     } else if (_recorded) {
       _s.changed();
+      final edited = switch (g) {
+        _Move(:final box) => box,
+        _Resize(:final box) => box,
+        _Rotate(:final box) => box,
+        _Draw() => null,
+      };
+      if (edited != null && edited.className == 'person') {
+        widget.onNeedMask?.call(edited);
+      }
     }
   }
 
@@ -505,17 +533,17 @@ class _BoxEditorState extends State<BoxEditor> {
       final low = _hit(p, among: _offered);
       if (low == null) return;
       _s.record();
-      _shot.boxes.add(
-        EditBox(
-          rect: low.rect,
-          angle: low.angle,
-          className: low.className,
-          score: low.score,
-          selected: true,
-          source: BoxSource.tapped,
-        ),
+      final added = EditBox(
+        rect: low.rect,
+        angle: low.angle,
+        className: low.className,
+        score: low.score,
+        selected: true,
+        source: BoxSource.tapped,
       );
+      _shot.boxes.add(added);
       _s.changed();
+      if (added.className == 'person') widget.onNeedMask?.call(added);
       return;
     }
     final b = shown;
@@ -531,6 +559,9 @@ class _BoxEditorState extends State<BoxEditor> {
     final on = !b.selected;
     for (final x in _s.groupOf(b)) {
       x.selected = on;
+      if (on && x.className == 'person' && x.mask == null) {
+        widget.onNeedMask?.call(x);
+      }
     }
     _s.active = null;
     _s.changed();

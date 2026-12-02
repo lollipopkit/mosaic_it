@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'boxes.dart';
+import 'rust/api.dart';
 
 /// A batch of opened images under edit: which one is shown, the box being
 /// edited, and undo / redo of every change to boxes.
@@ -88,6 +89,11 @@ class EditSession extends ChangeNotifier {
         ..group = id
         ..className = a.className
         ..selected = true;
+      if (a.className != 'person') {
+        x
+          ..mask = null
+          ..useMask = false;
+      }
     }
     changed();
   }
@@ -101,6 +107,11 @@ class EditSession extends ChangeNotifier {
       x
         ..className = c
         ..selected = true;
+      if (c != 'person') {
+        x
+          ..mask = null
+          ..useMask = false;
+      }
     }
     changed();
   }
@@ -124,6 +135,14 @@ class EditSession extends ChangeNotifier {
     changed();
   }
 
+  /// Toggles contour-mask vs rectangle redaction on [b]. Recorded for undo.
+  void toggleMask(EditBox b) {
+    if (b.mask == null) return;
+    record();
+    b.useMask = !b.useMask;
+    changed();
+  }
+
   /// Selected boxes across the batch.
   int get selectedCount =>
       shots.fold(0, (n, s) => n + s.boxes.where((b) => b.selected).length);
@@ -134,21 +153,24 @@ class _Snapshot {
   _Snapshot.of(this.shot)
     : _boxes = [
         for (final b in shot.boxes)
-          (b, b.rect, b.angle, b.className, b.selected, b.group),
+          (b, b.rect, b.angle, b.className, b.selected, b.group, b.mask, b.useMask),
       ];
 
   final Shot shot;
-  final List<(EditBox, Rect, double, String, bool, int?)> _boxes;
+  final List<(EditBox, Rect, double, String, bool, int?, RegionMaskData?, bool)>
+  _boxes;
 
   void restore() {
     shot.boxes = [
-      for (final (b, rect, angle, cls, sel, group) in _boxes)
+      for (final (b, rect, angle, cls, sel, group, mask, useMask) in _boxes)
         b
           ..rect = rect
           ..angle = angle
           ..className = cls
           ..selected = sel
-          ..group = group,
+          ..group = group
+          ..mask = mask
+          ..useMask = useMask,
     ];
   }
 }

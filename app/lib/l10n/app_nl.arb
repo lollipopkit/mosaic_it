@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "Waarom via de browser verzenden?",
   "feedbackWhyBrowserBody": "MosaicIt werkt volledig offline zonder netwerkrechten en kan zelf geen gegevens versturen. Je selectie wordt lokaal in het linkfragment verpakt en in je systeembrowser geopend om daar definitief te verzenden.",
   "feedbackFpHint": "Tik op grijze stippelkaders om ze als fout-positief te melden",
-  "feedbackMarkAllFp": "Alles markeren"
+  "feedbackMarkAllFp": "Alles markeren",
+  "contourMask": "Contourmasker",
+  "boxMask": "Rechthoekig masker"
 }

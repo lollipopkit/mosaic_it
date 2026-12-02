@@ -336,6 +336,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get split => 'Ayır';
 
   @override
+  String get contourMask => 'Kontur maskesi';
+
+  @override
+  String get boxMask => 'Dikdörtgen maske';
+
+  @override
   String get mergeHint =>
       'Aynı değerin bir parçası yapmak için başka bir kutuya dokunun';
 

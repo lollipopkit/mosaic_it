@@ -350,6 +350,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get split => 'Разделить';
 
   @override
+  String get contourMask => 'Маска по контуру';
+
+  @override
+  String get boxMask => 'Прямоугольная маска';
+
+  @override
   String get mergeHint =>
       'Нажмите на другую рамку, чтобы сделать её частью того же значения';
 

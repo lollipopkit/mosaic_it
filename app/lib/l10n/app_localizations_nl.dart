@@ -339,6 +339,12 @@ class AppLocalizationsNl extends AppLocalizations {
   String get split => 'Splitsen';
 
   @override
+  String get contourMask => 'Contourmasker';
+
+  @override
+  String get boxMask => 'Rechthoekig masker';
+
+  @override
   String get mergeHint =>
       'Tik op een ander vak om het deel te maken van dezelfde waarde';
 

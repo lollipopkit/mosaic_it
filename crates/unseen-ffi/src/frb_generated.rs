@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1991255094;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2094708276;
 
 // Section: executor
 
@@ -253,6 +253,50 @@ fn wire__crate__api__Session_redact_and_export_impl(
                         api_max_side,
                         api_jpeg_quality,
                     )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__Session_segment_region_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Session_segment_region",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Session>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_image_path = <String>::sse_decode(&mut deserializer);
+            let api_rect = <crate::api::PixelRect>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                    ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::Session::segment_region(&*api_that_guard, api_image_path, api_rect)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1103,6 +1147,17 @@ impl SseDecode for Option<crate::api::FrameCheck> {
     }
 }
 
+impl SseDecode for Option<crate::api::RegionMaskData> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::RegionMaskData>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1133,12 +1188,14 @@ impl SseDecode for crate::api::PixelRect {
         let mut var_right = <f32>::sse_decode(deserializer);
         let mut var_bottom = <f32>::sse_decode(deserializer);
         let mut var_angle = <f32>::sse_decode(deserializer);
+        let mut var_mask = <Option<crate::api::RegionMaskData>>::sse_decode(deserializer);
         return crate::api::PixelRect {
             left: var_left,
             top: var_top,
             right: var_right,
             bottom: var_bottom,
             angle: var_angle,
+            mask: var_mask,
         };
     }
 }
@@ -1182,6 +1239,20 @@ impl SseDecode for crate::api::Region {
             score: var_score,
             state: var_state,
             rect: var_rect,
+        };
+    }
+}
+
+impl SseDecode for crate::api::RegionMaskData {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_data = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::RegionMaskData {
+            width: var_width,
+            height: var_height,
+            data: var_data,
         };
     }
 }
@@ -1323,11 +1394,12 @@ fn pde_ffi_dispatcher_primary_impl(
         2 => wire__crate__api__Session_hashes_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__Session_load_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__api__Session_redact_and_export_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__VideoProject_add_manual_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__VideoProject_analyze_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__VideoProject_export_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__find_similar_regions_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__redaction_preview_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__Session_segment_region_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__VideoProject_add_manual_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__VideoProject_analyze_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__VideoProject_export_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__find_similar_regions_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__redaction_preview_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1341,12 +1413,12 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         3 => wire__crate__api__Session_info_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__Session_set_off_classes_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__Session_set_threshold_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__VideoProject_boxes_at_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__VideoProject_new_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__VideoProject_preview_path_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__VideoProject_summary_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__Session_set_off_classes_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__Session_set_threshold_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__VideoProject_boxes_at_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__VideoProject_new_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__VideoProject_preview_path_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__VideoProject_summary_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1545,6 +1617,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::PixelRect {
             self.right.into_into_dart().into_dart(),
             self.bottom.into_into_dart().into_dart(),
             self.angle.into_into_dart().into_dart(),
+            self.mask.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1589,6 +1662,23 @@ impl flutter_rust_bridge::IntoDart for crate::api::Region {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::Region {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::Region> for crate::api::Region {
     fn into_into_dart(self) -> crate::api::Region {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::RegionMaskData {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.data.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::RegionMaskData {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::RegionMaskData> for crate::api::RegionMaskData {
+    fn into_into_dart(self) -> crate::api::RegionMaskData {
         self
     }
 }
@@ -2022,6 +2112,16 @@ impl SseEncode for Option<crate::api::FrameCheck> {
     }
 }
 
+impl SseEncode for Option<crate::api::RegionMaskData> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::RegionMaskData>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2050,6 +2150,7 @@ impl SseEncode for crate::api::PixelRect {
         <f32>::sse_encode(self.right, serializer);
         <f32>::sse_encode(self.bottom, serializer);
         <f32>::sse_encode(self.angle, serializer);
+        <Option<crate::api::RegionMaskData>>::sse_encode(self.mask, serializer);
     }
 }
 
@@ -2079,6 +2180,15 @@ impl SseEncode for crate::api::Region {
         <f32>::sse_encode(self.score, serializer);
         <crate::api::RegionState>::sse_encode(self.state, serializer);
         <crate::api::PixelRect>::sse_encode(self.rect, serializer);
+    }
+}
+
+impl SseEncode for crate::api::RegionMaskData {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
+        <Vec<u8>>::sse_encode(self.data, serializer);
     }
 }
 

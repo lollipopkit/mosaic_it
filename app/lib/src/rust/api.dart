@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `analysed`, `backends`, `boxes_of`, `keyframe_file`, `keyframe_file`, `lock`, `open`, `pixel_rect`, `region`, `write_image`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `analysed`, `backends`, `keyframe_file`, `keyframe_file`, `lock`, `mask_data`, `open`, `pixel_rect`, `region`, `regions_of`, `write_image`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `from`
 
 /// What export would draw over each of `rects`, for the editor to overlay.
 Future<List<PreviewPatch>> redactionPreview({
@@ -45,8 +45,8 @@ abstract class Session implements RustOpaqueInterface {
 
   ModelInfo info();
 
-  /// `cache_dir` keeps compiled hardware models between loads. Faces come
-  /// from the built-in face detector, whatever the model.
+  /// `cache_dir` keeps compiled hardware models between loads. Faces and
+  /// person contour masks come from the built-in sidecar models.
   static Future<Session> load({required String modelPath, String? cacheDir}) =>
       RustLib.instance.api.crateApiSessionLoad(
         modelPath: modelPath,
@@ -66,6 +66,13 @@ abstract class Session implements RustOpaqueInterface {
     required bool force,
     int? maxSide,
     int? jpegQuality,
+  });
+
+  /// Computes a person silhouette contour mask inside `rect` on demand
+  /// (for manually drawn or tapped `person` boxes).
+  Future<RegionMaskData?> segmentRegion({
+    required String imagePath,
+    required PixelRect rect,
   });
 
   /// Classes detected but not pre-selected, and skipped by the export check.
@@ -343,13 +350,14 @@ class ModelInfo {
 }
 
 /// Unrotated xyxy in image pixels, rotated clockwise around its centre by
-/// `angle` radians in `[-pi/2, pi/2)`.
+/// `angle` radians in `[-pi/2, pi/2)`, with an optional contour mask.
 class PixelRect {
   final double left;
   final double top;
   final double right;
   final double bottom;
   final double angle;
+  final RegionMaskData? mask;
 
   const PixelRect({
     required this.left,
@@ -357,6 +365,7 @@ class PixelRect {
     required this.right,
     required this.bottom,
     required this.angle,
+    this.mask,
   });
 
   @override
@@ -365,7 +374,8 @@ class PixelRect {
       top.hashCode ^
       right.hashCode ^
       bottom.hashCode ^
-      angle.hashCode;
+      angle.hashCode ^
+      mask.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -376,7 +386,8 @@ class PixelRect {
           top == other.top &&
           right == other.right &&
           bottom == other.bottom &&
-          angle == other.angle;
+          angle == other.angle &&
+          mask == other.mask;
 }
 
 /// A redacted region's pixels for previews: `width` x `height` RGBA at
@@ -442,6 +453,32 @@ class Region {
           score == other.score &&
           state == other.state &&
           rect == other.rect;
+}
+
+/// Row-major binary/alpha silhouette mask (`width * height` bytes, `>= 128`
+/// redacted, `< 128` untouched) mapped onto a [`PixelRect`]'s local frame.
+class RegionMaskData {
+  final int width;
+  final int height;
+  final Uint8List data;
+
+  const RegionMaskData({
+    required this.width,
+    required this.height,
+    required this.data,
+  });
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode ^ data.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RegionMaskData &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          data == other.data;
 }
 
 enum RegionState {

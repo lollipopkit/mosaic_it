@@ -1,10 +1,12 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unseen/src/boxes.dart';
 import 'package:unseen/src/edit_session.dart';
-import 'dart:io';
+import 'package:unseen/src/rust/api.dart';
 
 void main() {
   test('mergeFound selects covered boxes and adds the rest', () {
@@ -94,5 +96,65 @@ void main() {
     expect(barA.obbIou(barA), closeTo(1.0, 1e-4));
     expect(barA.obbIou(barB), lessThan(0.35));
     expect(barA.shareInside(barB), lessThan(0.4));
+  });
+
+  test('contour mask toggles and restores via undo/redo', () {
+    final mask = RegionMaskData(
+      width: 4,
+      height: 4,
+      data: Uint8List.fromList(List.filled(16, 255)),
+    );
+    final b = EditBox(
+      rect: const Rect.fromLTRB(10, 10, 110, 210),
+      className: 'person',
+      selected: true,
+      source: BoxSource.detector,
+      mask: mask,
+    );
+    expect(b.useMask, isTrue);
+    expect(b.toPixelRect().mask, isNotNull);
+
+    final session = EditSession([
+      Shot(File('p.jpg'), const Size(400, 400), [b]),
+    ]);
+    session.toggleMask(b);
+    expect(b.useMask, isFalse);
+    expect(b.toPixelRect().mask, isNull);
+    session.undo();
+    expect(b.useMask, isTrue);
+    expect(b.toPixelRect().mask, isNotNull);
+    session.redo();
+    expect(b.useMask, isFalse);
+
+    // Reclassifying away from 'person' drops the contour mask, and undo restores it.
+    session.undo();
+    expect(b.useMask, isTrue);
+    expect(b.mask, isNotNull);
+    session.reclass(b, 'face');
+    expect(b.className, 'face');
+    expect(b.mask, isNull);
+    expect(b.useMask, isFalse);
+    expect(b.toPixelRect().mask, isNull);
+    session.undo();
+    expect(b.className, 'person');
+    expect(b.mask, same(mask));
+    expect(b.useMask, isTrue);
+
+    // Merging a person box into a non-person target also drops its mask.
+    final email = EditBox(
+      rect: const Rect.fromLTRB(10, 220, 200, 250),
+      className: 'email',
+      selected: true,
+      source: BoxSource.detector,
+    );
+    session.shot.boxes.add(email);
+    session.merge(email, b);
+    expect(b.className, 'email');
+    expect(b.mask, isNull);
+    expect(b.useMask, isFalse);
+    session.undo();
+    expect(b.className, 'person');
+    expect(b.mask, same(mask));
+    expect(b.useMask, isTrue);
   });
 }

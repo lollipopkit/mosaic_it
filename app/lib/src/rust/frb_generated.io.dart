@@ -104,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PixelRect dco_decode_box_autoadd_pixel_rect(dynamic raw);
 
   @protected
+  RegionMaskData dco_decode_box_autoadd_region_mask_data(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -188,6 +191,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FrameCheck? dco_decode_opt_box_autoadd_frame_check(dynamic raw);
 
   @protected
+  RegionMaskData? dco_decode_opt_box_autoadd_region_mask_data(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -204,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Region dco_decode_region(dynamic raw);
+
+  @protected
+  RegionMaskData dco_decode_region_mask_data(dynamic raw);
 
   @protected
   RegionState dco_decode_region_state(dynamic raw);
@@ -319,6 +328,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PixelRect sse_decode_box_autoadd_pixel_rect(SseDeserializer deserializer);
 
   @protected
+  RegionMaskData sse_decode_box_autoadd_region_mask_data(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -413,6 +427,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RegionMaskData? sse_decode_opt_box_autoadd_region_mask_data(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -429,6 +448,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Region sse_decode_region(SseDeserializer deserializer);
+
+  @protected
+  RegionMaskData sse_decode_region_mask_data(SseDeserializer deserializer);
 
   @protected
   RegionState sse_decode_region_state(SseDeserializer deserializer);
@@ -566,6 +588,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_region_mask_data(
+    RegionMaskData self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -683,6 +711,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_region_mask_data(
+    RegionMaskData? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -702,6 +736,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_region(Region self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_region_mask_data(
+    RegionMaskData self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_region_state(RegionState self, SseSerializer serializer);

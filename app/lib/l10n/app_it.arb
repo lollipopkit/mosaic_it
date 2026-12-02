@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "Perché inviare dal browser?",
   "feedbackWhyBrowserBody": "MosaicIt è completamente offline senza permessi di rete e non può inviare dati direttamente. La tua selezione viene preparata localmente nel frammento del link e aperta nel browser di sistema per la conferma finale.",
   "feedbackFpHint": "Tocca i riquadri grigi tratteggiati per segnalarli come falsi positivi",
-  "feedbackMarkAllFp": "Segna tutti"
+  "feedbackMarkAllFp": "Segna tutti",
+  "contourMask": "Maschera di contorno",
+  "boxMask": "Maschera rettangolare"
 }

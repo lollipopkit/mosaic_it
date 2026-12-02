@@ -7,6 +7,7 @@ mod detect;
 mod eval;
 mod face;
 mod manifest;
+mod mask;
 mod model;
 mod obb;
 mod propagate;
@@ -20,10 +21,14 @@ pub use detect::{Candidates, DetectOptions, Detection, Detector, Selection, Thre
 pub use eval::{ClassReport, CocoDataset, EvalOptions, EvalReport, Evaluator, GtImage};
 pub use face::{FACE, FaceDetector};
 pub use manifest::{FORMAT, MIN_FORMAT, Manifest, ModelEntry, PUBLIC_KEY, blake3_file, default_manifest, sign};
+pub use mask::{MASK_SIZE, PersonSegmenter, RegionMask, SEG_INPUT_SIZE};
 pub use model::{ModelMeta, Resolution, UNCALIBRATED_REVIEW, UNCALIBRATED_SELECT, is_camera_photo, load_image, tensor};
 pub use obb::{Obb, canonicalize_angle, lerp_angle, obb_coverage, quad_to_obb};
 pub use propagate::{FindOptions, Match, find_similar};
-pub use redact::{ExportCheck, Patch, RedactStyle, export_check, redact, redaction_patches};
+pub use redact::{
+    ExportCheck, Patch, RedactRegion, RedactStyle, export_check, export_check_masked, redact, redact_masked,
+    redaction_patches, redaction_patches_masked,
+};
 pub use scale::{SHAPES, scale_for, scaled_size, shape_for};
 pub use video::{KeyframeOptions, Keyframes, Observation, Timeline, Track, Tracker};
 

@@ -7,8 +7,9 @@ use flutter_rust_bridge::frb;
 use image::Rgb;
 use unseen_core::{
     Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, Obb,
-    RedactStyle, Resolution, Selection, Threshold, Timeline, Tracker, blake3_file, export_check, find_similar,
-    is_camera_photo, load_image, redact, redaction_patches,
+    PersonSegmenter, RedactRegion, RedactStyle, RegionMask, Resolution, Selection, Threshold, Timeline, Tracker,
+    blake3_file, export_check, export_check_masked, find_similar, is_camera_photo, load_image, redact, redact_masked,
+    redaction_patches_masked,
 };
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
@@ -21,6 +22,7 @@ const RECENT_CANDIDATES: usize = 32;
 #[frb(opaque)]
 pub struct Session {
     det: Mutex<Detector>,
+    segmenter: Mutex<Option<PersonSegmenter>>,
     /// Classes off by default, applied to `det` whenever it is locked: setting
     /// them never waits for a running detection.
     off: Mutex<Vec<String>>,
@@ -79,15 +81,25 @@ pub struct Region {
     pub rect: PixelRect,
 }
 
+/// Row-major binary/alpha silhouette mask (`width * height` bytes, `>= 128`
+/// redacted, `< 128` untouched) mapped onto a [`PixelRect`]'s local frame.
+#[derive(Clone, Debug)]
+pub struct RegionMaskData {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
 /// Unrotated xyxy in image pixels, rotated clockwise around its centre by
-/// `angle` radians in `[-pi/2, pi/2)`.
-#[derive(Clone, Copy, Debug)]
+/// `angle` radians in `[-pi/2, pi/2)`, with an optional contour mask.
+#[derive(Clone, Debug)]
 pub struct PixelRect {
     pub left: f32,
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
     pub angle: f32,
+    pub mask: Option<RegionMaskData>,
 }
 
 pub struct Detected {
@@ -166,17 +178,24 @@ impl From<Fill> for RedactStyle {
     }
 }
 
-fn boxes_of(rects: &[PixelRect]) -> Vec<Obb> {
+fn regions_of(rects: &[PixelRect]) -> Vec<RedactRegion> {
     rects
         .iter()
-        .map(|r| Obb::new([r.left, r.top, r.right, r.bottom], r.angle))
+        .map(|r| {
+            let obb = Obb::new([r.left, r.top, r.right, r.bottom], r.angle);
+            let mask = r
+                .mask
+                .as_ref()
+                .and_then(|m| RegionMask::new(m.width, m.height, m.data.clone()));
+            RedactRegion::with_mask(obb, mask)
+        })
         .collect()
 }
 
 /// What export would draw over each of `rects`, for the editor to overlay.
 pub fn redaction_preview(image_path: String, rects: Vec<PixelRect>, fill: Fill) -> Result<Vec<PreviewPatch>> {
     let img = open(&image_path)?;
-    Ok(redaction_patches(&img, &boxes_of(&rects), PAD, fill.into())
+    Ok(redaction_patches_masked(&img, &regions_of(&rects), PAD, fill.into())
         .into_iter()
         .map(|p| PreviewPatch {
             left: p.rect[0],
@@ -195,6 +214,15 @@ fn pixel_rect(o: Obb) -> PixelRect {
         right: o.bbox[2],
         bottom: o.bbox[3],
         angle: o.angle,
+        mask: None,
+    }
+}
+
+fn mask_data(m: RegionMask) -> RegionMaskData {
+    RegionMaskData {
+        width: m.width(),
+        height: m.height(),
+        data: m.into_data(),
     }
 }
 
@@ -202,16 +230,22 @@ fn open(path: &str) -> Result<image::RgbImage> {
     Ok(load_image(Path::new(path))?)
 }
 
-/// The backend of `model` and the face detector: LiteRT on Android (GPU,
-/// else XNNPACK), which runs `.tflite` models only; elsewhere ONNX Runtime
-/// on the platform's hardware provider.
+/// The backend of `model`, the face detector and the person contour segmenter:
+/// LiteRT on Android (GPU, else XNNPACK), which runs `.tflite` models only;
+/// elsewhere ONNX Runtime on the platform's hardware provider.
+/// Failure to load the optional contour segmenter degrades cleanly to `None`
+/// (rectangle/OBB redaction) rather than blocking detector startup.
 #[cfg(target_os = "android")]
 fn backends(
     model: &Path,
     _resolution: Resolution,
     cache_dir: Option<PathBuf>,
-) -> anyhow::Result<(Box<dyn unseen_core::Backend>, unseen_core::FaceDetector)> {
-    use unseen_infer::{LiteRtBackend, LiteRtOptions, litert_face_detector};
+) -> anyhow::Result<(
+    Box<dyn unseen_core::Backend>,
+    unseen_core::FaceDetector,
+    Option<PersonSegmenter>,
+)> {
+    use unseen_infer::{LiteRtBackend, LiteRtOptions, litert_face_detector, litert_person_segmenter};
     anyhow::ensure!(
         model.extension().is_some_and(|e| e == "tflite"),
         "Android runs .tflite models"
@@ -220,9 +254,17 @@ fn backends(
         cache_dir,
         ..Default::default()
     };
+    let seg = match litert_person_segmenter(&opts) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            eprintln!("unseen-ffi: person segmenter unavailable, falling back to box redaction: {e}");
+            None
+        }
+    };
     Ok((
         Box::new(LiteRtBackend::load(model, &opts)?),
         litert_face_detector(&opts)?,
+        seg,
     ))
 }
 
@@ -231,26 +273,38 @@ fn backends(
     model: &Path,
     resolution: Resolution,
     cache_dir: Option<PathBuf>,
-) -> anyhow::Result<(Box<dyn unseen_core::Backend>, unseen_core::FaceDetector)> {
-    use unseen_infer::{OrtBackend, OrtOptions, face_detector};
+) -> anyhow::Result<(
+    Box<dyn unseen_core::Backend>,
+    unseen_core::FaceDetector,
+    Option<PersonSegmenter>,
+)> {
+    use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
     let opts = OrtOptions {
         per_shape: resolution == Resolution::Pt2,
         cache_dir,
         ..Default::default()
     };
-    Ok((Box::new(OrtBackend::load_with(model, opts)?), face_detector()?))
+    let seg = match person_segmenter() {
+        Ok(s) => Some(s),
+        Err(e) => {
+            eprintln!("unseen-ffi: person segmenter unavailable, falling back to box redaction: {e}");
+            None
+        }
+    };
+    Ok((Box::new(OrtBackend::load_with(model, opts)?), face_detector()?, seg))
 }
 
 impl Session {
-    /// `cache_dir` keeps compiled hardware models between loads. Faces come
-    /// from the built-in face detector, whatever the model.
+    /// `cache_dir` keeps compiled hardware models between loads. Faces and
+    /// person contour masks come from the built-in sidecar models.
     pub fn load(model_path: String, cache_dir: Option<String>) -> Result<Session> {
         let path = Path::new(&model_path);
         let meta = ModelMeta::load(path)?;
-        let (backend, faces) = backends(path, meta.resolution, cache_dir.map(PathBuf::from))
+        let (backend, faces, segmenter) = backends(path, meta.resolution, cache_dir.map(PathBuf::from))
             .with_context(|| format!("loading {model_path}"))?;
         Ok(Session {
             det: Mutex::new(Detector::new(meta, backend).with_faces(faces)),
+            segmenter: Mutex::new(segmenter),
             off: Mutex::default(),
             threshold: Mutex::new(ThresholdPreset::Medium),
             recent: Mutex::default(),
@@ -313,7 +367,7 @@ impl Session {
     /// hidden ones below it.
     pub fn detect(&self, image_path: String) -> Result<Detected> {
         let img = open(&image_path)?;
-        let (cands, regions, hidden) = {
+        let (cands, mut regions, hidden) = {
             let mut det = self.lock();
             let opts = DetectOptions::default();
             let cands = det.candidates(&img, opts.min_score)?;
@@ -326,9 +380,29 @@ impl Session {
                     Selection::Review => region(d, RegionState::Review),
                     Selection::Hidden => region(d, RegionState::Hidden),
                 })
-                .partition(|r| matches!(r.state, RegionState::Hidden));
+                .partition::<Vec<_>, _>(|r| matches!(r.state, RegionState::Hidden));
             (cands, regions, hidden)
         };
+        // Compute silhouette contour masks for active (`Selected`/`Review`) `person`
+        // detections; `Suggested` (class disabled) regions are segmented on demand.
+        if regions
+            .iter()
+            .any(|r| r.class_name == "person" && !matches!(r.state, RegionState::Suggested))
+        {
+            let mut seg_guard = self.segmenter.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(seg) = seg_guard.as_mut() {
+                for r in &mut regions {
+                    if r.class_name == "person" && !matches!(r.state, RegionState::Suggested) {
+                        let obb = Obb::new([r.rect.left, r.rect.top, r.rect.right, r.rect.bottom], r.rect.angle);
+                        match seg.segment(&img, &obb) {
+                            Ok(Some(m)) => r.rect.mask = Some(mask_data(m)),
+                            Ok(None) => {}
+                            Err(e) => eprintln!("unseen-ffi: person segmentation failed: {e}"),
+                        }
+                    }
+                }
+            }
+        }
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
         recent.retain(|(p, _)| *p != image_path);
         if recent.len() == RECENT_CANDIDATES {
@@ -343,6 +417,18 @@ impl Session {
             hidden,
             camera_photo: is_camera_photo(Path::new(&image_path)),
         })
+    }
+
+    /// Computes a person silhouette contour mask inside `rect` on demand
+    /// (for manually drawn, edited, or tapped `person` boxes).
+    pub fn segment_region(&self, image_path: String, rect: PixelRect) -> Result<Option<RegionMaskData>> {
+        let img = open(&image_path)?;
+        let obb = Obb::new([rect.left, rect.top, rect.right, rect.bottom], rect.angle);
+        let mut seg_guard = self.segmenter.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(seg) = seg_guard.as_mut() else {
+            return Ok(None);
+        };
+        Ok(seg.segment(&img, &obb)?.map(mask_data))
     }
 
     /// Redacts `rects`, runs the export self-check (skipped when `force` is
@@ -362,10 +448,10 @@ impl Session {
         jpeg_quality: Option<u8>,
     ) -> Result<ExportOutcome> {
         let src = open(&image_path)?;
-        let boxes = boxes_of(&rects);
+        let items = regions_of(&rects);
         let style: RedactStyle = fill.into();
         let mut out = src.clone();
-        redact(&mut out, &boxes, PAD, style);
+        redact_masked(&mut out, &items, PAD, style);
         if force {
             write_image(&out, Path::new(&out_path), max_side, jpeg_quality)
                 .with_context(|| format!("writing {out_path}"))?;
@@ -382,7 +468,7 @@ impl Session {
             .iter()
             .find(|(p, _)| *p == image_path)
             .map(|(_, c)| c.clone());
-        let check = export_check(&mut self.lock(), &src, &out, prev.as_ref(), &boxes, PAD, style)?;
+        let check = export_check_masked(&mut self.lock(), &src, &out, prev.as_ref(), &items, PAD, style)?;
         let written = check.passed();
         if written {
             write_image(&out, Path::new(&out_path), max_side, jpeg_quality)

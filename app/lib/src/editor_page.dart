@@ -476,7 +476,51 @@ class _EditorPageState extends State<EditorPage> {
     final s = _editSession;
     if (s == null) return;
     final c = await showClassSheet(context, _classes, b.className);
-    if (c != null) s.reclass(b, c);
+    if (c != null) {
+      s.reclass(b, c);
+      if (c == 'person') {
+        for (final x in s.groupOf(b)) {
+          if (x.mask == null) _segmentBox(s.shot, x);
+        }
+      }
+    }
+  }
+
+  /// Computes a fresh silhouette contour mask for `person` box [b] in [shot]
+  /// asynchronously, applying it only if [b] is still unchanged in [shot].
+  Future<void> _segmentBox(Shot shot, EditBox b) async {
+    final model = _model;
+    final s = _editSession;
+    if (model == null || s == null || b.className != 'person') return;
+    final snapRect = b.rect;
+    final snapAngle = b.angle;
+    try {
+      final m = await model.segmentRegion(
+        imagePath: shot.image.path,
+        rect: PixelRect(
+          left: snapRect.left,
+          top: snapRect.top,
+          right: snapRect.right,
+          bottom: snapRect.bottom,
+          angle: snapAngle,
+        ),
+      );
+      if (!mounted || _editSession != s) return;
+      if (!shot.boxes.contains(b) ||
+          b.className != 'person' ||
+          b.rect != snapRect ||
+          b.angle != snapAngle) {
+        return;
+      }
+      if (m != null) {
+        b
+          ..mask = m
+          ..useMask = true;
+        s.changed();
+      }
+    } catch (_) {
+      // Safe fallback: box stays redacted as a full rectangle/OBB.
+    }
   }
 
   void _startMerge(EditBox? from) => setState(() {
@@ -543,6 +587,12 @@ class _EditorPageState extends State<EditorPage> {
     final view = _viewKey.currentContext?.findRenderObject() as RenderBox?;
     showContextMenu(context, at: view?.localToGlobal(r.bottomCenter), [
       classAction(_l, b, () => _pickClass(b)),
+      if (b.mask != null)
+        ContextMenuAction(
+          text: b.useMask ? _l.boxMask : _l.contourMask,
+          icon: b.useMask ? Icons.crop_square : Icons.auto_fix_high,
+          onTap: () => s.toggleMask(b),
+        ),
       ContextMenuAction(
         text: _l.similar,
         icon: Icons.filter_none,
@@ -788,6 +838,19 @@ class _EditorPageState extends State<EditorPage> {
         s.record(shot);
         for (final r in res.surviving) {
           final b = EditBox.fromRegion(r, source: BoxSource.exportCheck);
+          // If a surviving detection aligns with an already-selected contour-masked
+          // box, upgrade that box to full rectangle instead of stacking a duplicate.
+          final maskedSame = shot.boxes
+              .where((x) => x.selected && x.useMask && x.obbIou(b) > .5)
+              .toList();
+          if (maskedSame.isNotEmpty) {
+            if (add) {
+              for (final x in maskedSame) {
+                x.useMask = false;
+              }
+            }
+            continue;
+          }
           final same = shot.boxes
               .where((x) => !x.selected && x.obbIou(b) > .5)
               .toList();
@@ -1283,6 +1346,7 @@ class _EditorPageState extends State<EditorPage> {
                     onMergePick: _mergePick,
                     peekOriginal: _peeking,
                     fitPadding: fitPadding,
+                    onNeedMask: (b) => _segmentBox(shot, b),
                   )
                 : Center(
                     child: Padding(

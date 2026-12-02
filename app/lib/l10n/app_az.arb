@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "Niyə brauzerdə göndərilir?",
   "feedbackWhyBrowserBody": "MosaicIt şəbəkə icazəsi olmadan tam oflayn işləyir və birbaşa məlumat göndərə bilmir. Seçiminiz cihazda keçid fraqmentinə yığılır və yekun yoxlama ilə göndəriş üçün sistem brauzerində açılır.",
   "feedbackFpHint": "Yanlış aşkarlama kimi bildirmək üçün boz qırıq çərçivələrə toxunun",
-  "feedbackMarkAllFp": "Hamısını işarələ"
+  "feedbackMarkAllFp": "Hamısını işarələ",
+  "contourMask": "Kontur maskası",
+  "boxMask": "Düzbucaqlı maska"
 }

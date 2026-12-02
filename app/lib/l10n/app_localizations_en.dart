@@ -337,6 +337,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get split => 'Split';
 
   @override
+  String get contourMask => 'Contour mask';
+
+  @override
+  String get boxMask => 'Rectangle mask';
+
+  @override
   String get mergeHint => 'Tap another box to make it part of the same value';
 
   @override

@@ -69,11 +69,25 @@ pub struct OrtOptions {
 /// dynamic-shape export.
 const YUNET: &[u8] = include_bytes!("../models/yunet/face_detection_yunet_2026may.onnx");
 
+/// MediaPipe Selfie Segmenter (Google, Apache-2.0: `models/selfie_seg/LICENSE`),
+/// standard opset-17 NCHW export (`[1, 3, 256, 256] -> [1, 1, 256, 256]`).
+const SELFIE_SEG: &[u8] = include_bytes!("../models/selfie_seg/selfie_segmenter.onnx");
+
 /// The bundled face detector. It runs on the CPU: its input follows each
 /// image's size, and hardware providers compile a model per input shape.
 pub fn face_detector() -> Result<FaceDetector> {
     let (session, _) = commit(Model::Memory(YUNET), None, false, &[])?;
     Ok(FaceDetector::new(Box::new(OrtBackend::cpu(
+        session,
+        "cpu".into(),
+        Vec::new(),
+    ))))
+}
+
+/// The bundled person contour segmenter (256x256 fixed input, ~2-4 ms on CPU).
+pub fn person_segmenter() -> Result<unseen_core::PersonSegmenter> {
+    let (session, _) = commit(Model::Memory(SELFIE_SEG), None, false, &[])?;
+    Ok(unseen_core::PersonSegmenter::new(Box::new(OrtBackend::cpu(
         session,
         "cpu".into(),
         Vec::new(),
@@ -463,5 +477,25 @@ mod tests {
         assert!(keep_other.is_dir());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod segmenter_tests {
+    use super::*;
+    use unseen_core::Backend;
+
+    #[test]
+    fn bundled_person_segmenter_loads_and_runs() {
+        let _seg = person_segmenter().expect("bundled selfie_segmenter.onnx loads");
+        let (session, _) = commit(Model::Memory(SELFIE_SEG), None, false, &[]).unwrap();
+        let mut backend = OrtBackend::cpu(session, "cpu".into(), Vec::new());
+        let input = ndarray::Array4::<f32>::zeros((1, 3, unseen_core::SEG_INPUT_SIZE, unseen_core::SEG_INPUT_SIZE));
+        let out = backend.run(input.view()).expect("selfie_segmenter executes cleanly");
+        assert_eq!(out.outputs.len(), 1);
+        assert_eq!(
+            out.outputs[0].shape(),
+            &[1, 1, unseen_core::SEG_INPUT_SIZE, unseen_core::SEG_INPUT_SIZE]
+        );
     }
 }

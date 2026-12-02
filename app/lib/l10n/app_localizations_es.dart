@@ -342,6 +342,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get split => 'Dividir';
 
   @override
+  String get contourMask => 'Máscara de contorno';
+
+  @override
+  String get boxMask => 'Máscara rectangular';
+
+  @override
   String get mergeHint => 'Toca otra caja para que forme parte del mismo valor';
 
   @override

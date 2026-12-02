@@ -112,3 +112,34 @@ fn yunet_matches_ort() {
         assert!(d < 1e-3, "{w}x{h}: {d}");
     }
 }
+
+/// The bundled MediaPipe Selfie Segmenter on LiteRT CPU against ONNX Runtime CPU.
+#[test]
+fn selfie_segmenter_matches_ort() {
+    let Ok(lib) = std::env::var("UNSEEN_LITERT") else {
+        eprintln!("skip: set UNSEEN_LITERT");
+        return;
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("models/selfie_seg");
+    let opts = LiteRtOptions {
+        library: lib.into(),
+        cpu_only: true,
+        ..Default::default()
+    };
+    let mut lite = LiteRtBackend::load(&dir.join("selfie_segmenter.tflite"), &opts).unwrap();
+    let mut ort = unseen_infer::OrtBackend::load_with(
+        &dir.join("selfie_segmenter.onnx"),
+        unseen_infer::OrtOptions {
+            cpu_only: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let x = (input(256, 256) + 2.0) / 4.0;
+    let d = max_diff(
+        &lite.run(x.view()).unwrap().outputs,
+        &ort.run(x.view()).unwrap().outputs,
+    );
+    eprintln!("selfie_segmenter 256x256: max diff {d:.2e}");
+    assert!(d < 1e-4, "selfie_segmenter: {d}");
+}

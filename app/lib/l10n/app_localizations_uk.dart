@@ -345,6 +345,12 @@ class AppLocalizationsUk extends AppLocalizations {
   String get split => 'Розділити';
 
   @override
+  String get contourMask => 'Маска за контуром';
+
+  @override
+  String get boxMask => 'Прямокутна маска';
+
+  @override
   String get mergeHint =>
       'Торкніться іншої рамки, щоб зробити її частиною того самого значення';
 

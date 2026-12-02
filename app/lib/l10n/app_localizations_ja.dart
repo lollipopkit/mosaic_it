@@ -338,6 +338,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get split => '分割';
 
   @override
+  String get contourMask => '輪郭モザイク';
+
+  @override
+  String get boxMask => '矩形モザイク';
+
+  @override
   String get mergeHint => '同じ値の一部にするには、別のボックスをタップしてください';
 
   @override

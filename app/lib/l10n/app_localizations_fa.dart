@@ -349,6 +349,12 @@ class AppLocalizationsFa extends AppLocalizations {
   String get split => 'تفکیک';
 
   @override
+  String get contourMask => 'ماسک کانتور';
+
+  @override
+  String get boxMask => 'ماسک مستطیلی';
+
+  @override
   String get mergeHint =>
       'برای تبدیل به بخشی از همان مقدار، روی جعبه دیگر ضربه بزنید';
 

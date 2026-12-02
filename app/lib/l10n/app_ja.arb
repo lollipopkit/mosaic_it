@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "なぜブラウザで送信するのですか？",
   "feedbackWhyBrowserBody": "MosaicIt は完全オフラインでネットワーク権限を持たないため、アプリから直接送信できません。選択した内容は端末内でリンクのフラグメントにまとめられ、システムブラウザで内容を確認してから送信されます。",
   "feedbackFpHint": "灰色の破線枠をタップすると誤検出として報告できます",
-  "feedbackMarkAllFp": "すべて誤検出にする"
+  "feedbackMarkAllFp": "すべて誤検出にする",
+  "contourMask": "輪郭モザイク",
+  "boxMask": "矩形モザイク"
 }

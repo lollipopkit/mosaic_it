@@ -336,6 +336,12 @@ class AppLocalizationsAz extends AppLocalizations {
   String get split => 'Ayır';
 
   @override
+  String get contourMask => 'Kontur maskası';
+
+  @override
+  String get boxMask => 'Düzbucaqlı maska';
+
+  @override
   String get mergeHint =>
       'Eyni dəyərin hissəsi etmək üçün başqa çərçivəyə toxunun';
 

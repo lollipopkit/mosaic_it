@@ -335,6 +335,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get split => '拆分';
 
   @override
+  String get contourMask => '轮廓马赛克';
+
+  @override
+  String get boxMask => '矩形马赛克';
+
+  @override
   String get mergeHint => '点另一个框，与选中的框合并为同一个值';
 
   @override
@@ -961,6 +967,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get split => '拆分';
+
+  @override
+  String get contourMask => '輪廓馬賽克';
+
+  @override
+  String get boxMask => '矩形馬賽克';
 
   @override
   String get mergeHint => '輕點另一個選取框，使其成為同一數值的一部分';

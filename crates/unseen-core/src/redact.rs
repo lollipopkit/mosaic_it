@@ -3,7 +3,25 @@ use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use serde::Serialize;
 
-use crate::{Candidates, DetectOptions, Detection, Detector, Obb, Result, Selection, obb_coverage};
+use crate::{Candidates, DetectOptions, Detection, Detector, Obb, RegionMask, Result, Selection, obb_coverage};
+
+/// One region to redact: an oriented box plus an optional silhouette
+/// [`RegionMask`] in the box's local `[0, 1] x [0, 1]` coordinates.
+#[derive(Debug, Clone)]
+pub struct RedactRegion {
+    pub obb: Obb,
+    pub mask: Option<RegionMask>,
+}
+
+impl RedactRegion {
+    pub fn from_obb(obb: Obb) -> Self {
+        Self { obb, mask: None }
+    }
+
+    pub fn with_mask(obb: Obb, mask: Option<RegionMask>) -> Self {
+        Self { obb, mask }
+    }
+}
 
 /// How a region is hidden. No style reads the original pixels inside the
 /// region, so nothing inside can be recovered by de-pixelisation or
@@ -59,66 +77,136 @@ fn rect(b: &[f32; 4], pad: f32, w: u32, h: u32) -> [u32; 4] {
     [x0, y0, x1.max(x0), y1.max(y0)]
 }
 
-/// Rasterisation geometry for one padded oriented box.
-#[derive(Debug, Clone, Copy)]
+/// Rasterisation geometry for one padded oriented box (and optional silhouette mask).
+#[derive(Debug, Clone)]
 struct RegionGeom {
     /// Clamped integer AABB `[x0, y0, x1, y1)` in image pixels.
     aabb: [u32; 4],
+    /// Padded OBB centre and half-extents (for rasterisation & mosaic grid).
     cx: f32,
     cy: f32,
     hw: f32,
     hh: f32,
+    /// Original unpadded, uncropped OBB centre and half-extents — exact
+    /// coordinate frame for `mask` so border clipping and `pad` never shift or
+    /// stretch a segmented silhouette.
+    orig_cx: f32,
+    orig_cy: f32,
+    orig_hw: f32,
+    orig_hh: f32,
+    pad: f32,
     cos: f32,
     sin: f32,
     axis_aligned: bool,
+    /// Original (or `pad`-dilated) silhouette mask in the unpadded OBB frame.
+    mask: Option<RegionMask>,
+    /// Mask dilated further by [`RING`] in mask cells, for `O(1)` silhouette-ring checks.
+    ring_mask: Option<RegionMask>,
 }
 
 impl RegionGeom {
+    #[cfg(test)]
     fn from_obb(obb: &Obb, pad: f32, w: u32, h: u32) -> Self {
-        if obb.is_axis_aligned() {
+        Self::from_region(&RedactRegion::from_obb(*obb), pad, w, h)
+    }
+
+    fn from_region(region: &RedactRegion, pad: f32, w: u32, h: u32) -> Self {
+        let obb = &region.obb;
+        let (orig_cx, orig_cy) = obb.center();
+        let (orig_bw, orig_bh) = obb.size();
+        let (orig_hw, orig_hh) = (orig_bw * 0.5, orig_bh * 0.5);
+        let mut g = if obb.is_axis_aligned() {
             let r = rect(&obb.bbox, pad, w, h);
-            return Self {
+            Self {
                 aabb: r,
                 cx: (r[0] + r[2]) as f32 * 0.5,
                 cy: (r[1] + r[3]) as f32 * 0.5,
                 hw: (r[2] - r[0]) as f32 * 0.5,
                 hh: (r[3] - r[1]) as f32 * 0.5,
+                orig_cx,
+                orig_cy,
+                orig_hw,
+                orig_hh,
+                pad,
                 cos: 1.0,
                 sin: 0.0,
                 axis_aligned: true,
-            };
-        }
-        let padded = obb.padded(pad);
-        let (bw, bh) = padded.size();
-        if bw <= 0.0 || bh <= 0.0 {
-            return Self {
-                aabb: [0, 0, 0, 0],
-                cx: 0.0,
-                cy: 0.0,
-                hw: 0.0,
-                hh: 0.0,
-                cos: 1.0,
-                sin: 0.0,
+                mask: None,
+                ring_mask: None,
+            }
+        } else {
+            let padded = obb.padded(pad);
+            let (bw, bh) = padded.size();
+            if bw <= 0.0 || bh <= 0.0 {
+                return Self {
+                    aabb: [0, 0, 0, 0],
+                    cx: 0.0,
+                    cy: 0.0,
+                    hw: 0.0,
+                    hh: 0.0,
+                    orig_cx,
+                    orig_cy,
+                    orig_hw,
+                    orig_hh,
+                    pad,
+                    cos: 1.0,
+                    sin: 0.0,
+                    axis_aligned: false,
+                    mask: None,
+                    ring_mask: None,
+                };
+            }
+            let (cx, cy) = padded.center();
+            let (sin, cos) = obb.angle.sin_cos();
+            let ab = padded.aabb();
+            let x0 = ab[0].floor().clamp(0.0, w as f32) as u32;
+            let y0 = ab[1].floor().clamp(0.0, h as f32) as u32;
+            let x1 = ab[2].ceil().clamp(0.0, w as f32) as u32;
+            let y1 = ab[3].ceil().clamp(0.0, h as f32) as u32;
+            Self {
+                aabb: [x0, y0, x1.max(x0), y1.max(y0)],
+                cx,
+                cy,
+                hw: bw * 0.5,
+                hh: bh * 0.5,
+                orig_cx,
+                orig_cy,
+                orig_hw,
+                orig_hh,
+                pad,
+                cos,
+                sin,
                 axis_aligned: false,
+                mask: None,
+                ring_mask: None,
+            }
+        };
+        if let Some(m) = &region.mask
+            && !g.is_empty()
+            && orig_bw > 0.0
+            && orig_bh > 0.0
+        {
+            // Fold positive `pad` into mask-space dilation along each axis independently
+            // so the silhouette stays locked to the uncropped original OBB coordinates.
+            let (pad_rx, pad_ry) = if pad > 0.0 {
+                (
+                    ((pad * m.width() as f32) / orig_bw).ceil().clamp(1.0, 16.0) as u32,
+                    ((pad * m.height() as f32) / orig_bh).ceil().clamp(1.0, 16.0) as u32,
+                )
+            } else {
+                (0, 0)
             };
+            let eff = if pad_rx > 0 || pad_ry > 0 {
+                m.dilated_xy(pad_rx, pad_ry)
+            } else {
+                m.clone()
+            };
+            let ring_rx = ((RING as f32 * m.width() as f32) / orig_bw).ceil().clamp(1.0, 16.0) as u32;
+            let ring_ry = ((RING as f32 * m.height() as f32) / orig_bh).ceil().clamp(1.0, 16.0) as u32;
+            g.ring_mask = Some(eff.dilated_xy(ring_rx, ring_ry));
+            g.mask = Some(eff);
         }
-        let (cx, cy) = padded.center();
-        let (sin, cos) = obb.angle.sin_cos();
-        let ab = padded.aabb();
-        let x0 = ab[0].floor().clamp(0.0, w as f32) as u32;
-        let y0 = ab[1].floor().clamp(0.0, h as f32) as u32;
-        let x1 = ab[2].ceil().clamp(0.0, w as f32) as u32;
-        let y1 = ab[3].ceil().clamp(0.0, h as f32) as u32;
-        Self {
-            aabb: [x0, y0, x1.max(x0), y1.max(y0)],
-            cx,
-            cy,
-            hw: bw * 0.5,
-            hh: bh * 0.5,
-            cos,
-            sin,
-            axis_aligned: false,
-        }
+        g
     }
 
     fn is_empty(&self) -> bool {
@@ -133,12 +221,90 @@ impl RegionGeom {
     }
 
     #[inline]
+    fn orig_local(&self, x: u32, y: u32) -> (f32, f32) {
+        let dx = x as f32 + 0.5 - self.orig_cx;
+        let dy = y as f32 + 0.5 - self.orig_cy;
+        if self.axis_aligned {
+            (dx, dy)
+        } else {
+            (dx * self.cos + dy * self.sin, -dx * self.sin + dy * self.cos)
+        }
+    }
+
+    #[inline]
     fn contains_px(&self, x: u32, y: u32) -> bool {
         if self.axis_aligned {
-            return x >= self.aabb[0] && x < self.aabb[2] && y >= self.aabb[1] && y < self.aabb[3];
+            if !(x >= self.aabb[0] && x < self.aabb[2] && y >= self.aabb[1] && y < self.aabb[3]) {
+                return false;
+            }
+            if let Some(m) = &self.mask {
+                let (ox, oy) = self.orig_local(x, y);
+                let lim_x = self.orig_hw + self.pad.max(0.0);
+                let lim_y = self.orig_hh + self.pad.max(0.0);
+                if ox.abs() > lim_x || oy.abs() > lim_y {
+                    return false;
+                }
+                let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
+                let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
+                return m.contains_uv(u, v);
+            }
+            return true;
         }
         let (lx, ly) = self.local(x, y);
-        lx.abs() <= self.hw && ly.abs() <= self.hh
+        if lx.abs() > self.hw || ly.abs() > self.hh {
+            return false;
+        }
+        if let Some(m) = &self.mask {
+            let (ox, oy) = self.orig_local(x, y);
+            let lim_x = self.orig_hw + self.pad.max(0.0);
+            let lim_y = self.orig_hh + self.pad.max(0.0);
+            if ox.abs() > lim_x || oy.abs() > lim_y {
+                return false;
+            }
+            let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
+            let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
+            return m.contains_uv(u, v);
+        }
+        true
+    }
+
+    #[inline]
+    fn in_mask_ring(&self, x: u32, y: u32) -> bool {
+        let Some(rm) = &self.ring_mask else {
+            return false;
+        };
+        let (ox, oy) = self.orig_local(x, y);
+        let lim_x = self.orig_hw + self.pad.max(0.0) + RING as f32;
+        let lim_y = self.orig_hh + self.pad.max(0.0) + RING as f32;
+        if ox.abs() > lim_x || oy.abs() > lim_y {
+            return false;
+        }
+        let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
+        let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
+        rm.contains_uv(u, v)
+    }
+
+    /// Oriented bounding box tightly wrapping the foreground cells of `mask`
+    /// in image pixels, if this region carries a non-empty contour mask.
+    fn silhouette_obb(&self) -> Option<Obb> {
+        let m = self.mask.as_ref()?;
+        let [u0, v0, u1, v1] = m.fg_bounds_uv()?;
+        let lx0 = (u0 - 0.5) * 2.0 * self.orig_hw;
+        let lx1 = (u1 - 0.5) * 2.0 * self.orig_hw;
+        let ly0 = (v0 - 0.5) * 2.0 * self.orig_hh;
+        let ly1 = (v1 - 0.5) * 2.0 * self.orig_hh;
+        let lcx = 0.5 * (lx0 + lx1);
+        let lcy = 0.5 * (ly0 + ly1);
+        let sw = (lx1 - lx0).max(1.0);
+        let sh = (ly1 - ly0).max(1.0);
+        let wcx = self.orig_cx + lcx * self.cos - lcy * self.sin;
+        let wcy = self.orig_cy + lcx * self.sin + lcy * self.cos;
+        let angle = if self.axis_aligned {
+            0.0
+        } else {
+            self.sin.atan2(self.cos)
+        };
+        Some(Obb::new([wcx - sw * 0.5, wcy - sh * 0.5, wcx + sw * 0.5, wcy + sh * 0.5], angle))
     }
 
     /// Approximate padded `(width, height)` in the region's own frame.
@@ -172,7 +338,9 @@ fn ring(img: &RgbImage, g: &RegionGeom, all_regions: &[RegionGeom]) -> Vec<Rgb<u
     let r_f = RING as f32;
     for y in oy0..oy1 {
         for x in ox0..ox1 {
-            let in_ring = if g.axis_aligned {
+            let in_ring = if g.mask.is_some() {
+                !g.contains_px(x, y) && g.in_mask_ring(x, y)
+            } else if g.axis_aligned {
                 !(x >= x0 && x < x1 && y >= y0 && y < y1)
             } else {
                 let (lx, ly) = g.local(x, y);
@@ -255,17 +423,18 @@ impl Canvas for Fills {
     }
 }
 
-/// The geometry of each box, grown by `pad` pixels, and the ring `style`
-/// samples around it. Rings are sampled before any box is drawn, so one box
-/// never takes its colours from a neighbour already redacted.
-fn regions(img: &RgbImage, boxes: &[Obb], pad: f32, style: RedactStyle) -> Vec<(RegionGeom, Vec<Rgb<u8>>)> {
+/// The geometry of each region, grown by `pad` pixels, and the ring `style`
+/// samples around it. Rings are sampled before any region is drawn, so one
+/// region never takes its colours from a neighbour already redacted.
+fn regions(img: &RgbImage, items: &[RedactRegion], pad: f32, style: RedactStyle) -> Vec<(RegionGeom, Vec<Rgb<u8>>)> {
     let (w, h) = img.dimensions();
-    let geoms: Vec<RegionGeom> = boxes.iter().map(|b| RegionGeom::from_obb(b, pad, w, h)).collect();
+    let geoms: Vec<RegionGeom> = items.iter().map(|r| RegionGeom::from_region(r, pad, w, h)).collect();
     let sample = matches!(style, RedactStyle::Surround | RedactStyle::Tinted { .. });
-    geoms
+    let rings: Vec<Vec<Rgb<u8>>> = geoms
         .iter()
-        .map(|&g| (g, if sample { ring(img, &g, &geoms) } else { Vec::new() }))
-        .collect()
+        .map(|g| if sample { ring(img, g, &geoms) } else { Vec::new() })
+        .collect();
+    geoms.into_iter().zip(rings).collect()
 }
 
 /// Draws each of `regions` in order.
@@ -370,12 +539,19 @@ fn blit(dst: &mut [u8], dr: [u32; 4], src: &[u8], sr: [u32; 4]) {
 
 /// Overwrites each oriented box, grown by `pad` pixels, in place.
 pub fn redact(img: &mut RgbImage, boxes: &[Obb], pad: f32, style: RedactStyle) {
-    let regions = regions(img, boxes, pad, style);
+    let items: Vec<RedactRegion> = boxes.iter().copied().map(RedactRegion::from_obb).collect();
+    redact_masked(img, &items, pad, style);
+}
+
+/// Overwrites each region (oriented box, optionally clipped to a silhouette
+/// [`RegionMask`]), grown by `pad` pixels, in place.
+pub fn redact_masked(img: &mut RgbImage, items: &[RedactRegion], pad: f32, style: RedactStyle) {
+    let regions = regions(img, items, pad, style);
     draw(&regions, style, img);
 }
 
 /// A redacted region for previews: its AABB rectangle and RGBA pixels
-/// (alpha 0 outside a rotated region).
+/// (alpha 0 outside a rotated or contour-masked region).
 pub struct Patch {
     pub rect: [u32; 4],
     pub rgba: Vec<u8>,
@@ -384,8 +560,15 @@ pub struct Patch {
 /// What [`redact`] would draw for each box (including overlapping boxes drawn
 /// over it), without copying the image.
 pub fn redaction_patches(img: &RgbImage, boxes: &[Obb], pad: f32, style: RedactStyle) -> Vec<Patch> {
+    let items: Vec<RedactRegion> = boxes.iter().copied().map(RedactRegion::from_obb).collect();
+    redaction_patches_masked(img, &items, pad, style)
+}
+
+/// What [`redact_masked`] would draw for each region (including contour masks
+/// and overlapping regions drawn over it), without copying the image.
+pub fn redaction_patches_masked(img: &RgbImage, items: &[RedactRegion], pad: f32, style: RedactStyle) -> Vec<Patch> {
     let mut fills = Fills::default();
-    draw(&regions(img, boxes, pad, style), style, &mut fills);
+    draw(&regions(img, items, pad, style), style, &mut fills);
     let mut fills = fills.0;
     for i in 0..fills.len() {
         let (head, later) = fills.split_at_mut(i + 1);
@@ -425,13 +608,49 @@ const SIGMAS: f64 = 4.0;
 /// Independent units a style draws in `g`: blocks for mosaics, pixels else.
 fn units(style: RedactStyle, g: &RegionGeom) -> f64 {
     let (w, h) = g.local_dims();
-    match style {
+    let cov = g
+        .mask
+        .as_ref()
+        .map_or(1.0, |m| m.coverage_ratio().max(0.05) as f64);
+    let raw = match style {
         RedactStyle::Blocks { size } | RedactStyle::Tinted { size, .. } => {
             let s = block(size, g);
             (w.div_ceil(s) * h.div_ceil(s)) as f64
         }
         _ => (w * h) as f64,
+    };
+    raw * cov
+}
+
+/// Fraction of `d`'s interior covered by any pixel-active redacted region in `geoms`.
+fn masked_coverage(d: &Obb, geoms: &[RegionGeom], w: u32, h: u32) -> f32 {
+    let (bw, bh) = d.size();
+    if bw <= 0.0 || bh <= 0.0 || w == 0 || h == 0 {
+        return 0.0;
     }
+    let (cx, cy) = d.center();
+    let (sin, cos) = d.angle.sin_cos();
+    const N: usize = 16;
+    let mut hit = 0u32;
+    let mut total = 0u32;
+    for iy in 0..N {
+        let ly = ((iy as f32 + 0.5) / N as f32 - 0.5) * bh;
+        for ix in 0..N {
+            let lx = ((ix as f32 + 0.5) / N as f32 - 0.5) * bw;
+            let wx = cx + lx * cos - ly * sin;
+            let wy = cy + lx * sin + ly * cos;
+            if wx < 0.0 || wy < 0.0 || wx >= w as f32 || wy >= h as f32 {
+                continue;
+            }
+            total += 1;
+            let px = wx as u32;
+            let py = wy as u32;
+            if geoms.iter().any(|g| g.contains_px(px, py)) {
+                hit += 1;
+            }
+        }
+    }
+    if total == 0 { 0.0 } else { hit as f32 / total as f32 }
 }
 
 /// Whether `g` in `out` still follows `src`: correlation beyond chance for
@@ -454,10 +673,56 @@ pub fn export_check(
     pad: f32,
     style: RedactStyle,
 ) -> Result<ExportCheck> {
+    let items: Vec<RedactRegion> = boxes.iter().copied().map(RedactRegion::from_obb).collect();
+    export_check_masked(det, src, out, prev, &items, pad, style)
+}
+
+fn is_covered_by_redactions(
+    d: &Detection,
+    unmasked_padded: &[Obb],
+    has_masks: bool,
+    geoms: &[RegionGeom],
+    silhouette_obbs: &[Obb],
+    w: u32,
+    h: u32,
+) -> bool {
+    let dobb = d.obb();
+    // Fully covered by ordinary (unmasked) redacted boxes -> covered.
+    if !unmasked_padded.is_empty() && obb_coverage(&dobb, unmasked_padded) >= 0.9 {
+        return true;
+    }
+    if !has_masks {
+        return false;
+    }
+    // Pixel-exact coverage across all masked & unmasked regions.
+    let mcov = masked_coverage(&dobb, geoms, w, h);
+    if mcov >= 0.9 {
+        return true;
+    }
+    // A contour-redacted person leaves a human-shaped mosaic silhouette that
+    // the detector can re-detect as `person` with box coverage ~0.35-0.75.
+    // Treat it as covered only when it is a `person` detection whose box
+    // aligns closely with an already-redacted silhouette's tight OBB.
+    d.class == "person" && mcov >= 0.25 && silhouette_obbs.iter().any(|s| dobb.iou(s) >= 0.6)
+}
+
+/// Mask-aware version of [`export_check`] for [`redact_masked`].
+pub fn export_check_masked(
+    det: &mut Detector,
+    src: &RgbImage,
+    out: &RgbImage,
+    prev: Option<&Candidates>,
+    items: &[RedactRegion],
+    pad: f32,
+    style: RedactStyle,
+) -> Result<ExportCheck> {
     let (w, h) = out.dimensions();
-    let padded: Vec<Obb> = boxes
+    let has_masks = items.iter().any(|r| r.mask.is_some());
+    let geoms: Vec<RegionGeom> = items.iter().map(|r| RegionGeom::from_region(r, pad, w, h)).collect();
+    let padded: Vec<Obb> = items
         .iter()
-        .map(|b| {
+        .map(|r| {
+            let b = &r.obb;
             if b.is_axis_aligned() {
                 Obb::from_xyxy(rect(&b.bbox, pad, w, h).map(|v| v as f32))
             } else {
@@ -465,6 +730,13 @@ pub fn export_check(
             }
         })
         .collect();
+    let unmasked_padded: Vec<Obb> = items
+        .iter()
+        .zip(padded.iter())
+        .filter(|(r, _)| r.mask.is_none())
+        .map(|(_, p)| *p)
+        .collect();
+    let silhouette_obbs: Vec<Obb> = geoms.iter().filter_map(RegionGeom::silhouette_obb).collect();
     let opts = DetectOptions::default();
     let cands = match prev {
         Some(p) if p.min_score() <= opts.min_score => det.redetect(p, src, out)?,
@@ -473,19 +745,22 @@ pub fn export_check(
     let surviving = det
         .detections(&cands, &opts)?
         .into_iter()
-        .filter(|d| det.selection(d) == Selection::Selected && obb_coverage(&d.obb(), &padded) < 0.9)
+        .filter(|d| {
+            det.selection(d) == Selection::Selected
+                && !is_covered_by_redactions(d, &unmasked_padded, has_masks, &geoms, &silhouette_obbs, w, h)
+        })
         .collect();
     let correlated = if src.dimensions() == out.dimensions() {
-        boxes
+        geoms
             .iter()
             .enumerate()
-            .filter(|(_, b)| correlated(src, out, &RegionGeom::from_obb(b, pad, w, h), style))
+            .filter(|(_, g)| correlated(src, out, g, style))
             .map(|(i, _)| i)
             .collect()
     } else {
         // A resized output cannot be compared pixel for pixel; every box is
         // reported so the caller cannot mistake this for a pass.
-        (0..boxes.len()).collect()
+        (0..items.len()).collect()
     };
     Ok(ExportCheck { surviving, correlated })
 }
@@ -802,5 +1077,155 @@ mod tests {
                 assert_eq!(a.get_pixel(x, y), b.get_pixel(x, y));
             }
         }
+    }
+
+    #[test]
+    fn contour_masked_redaction_preserves_background_corners_and_isolates_ring() {
+        // 32x32 circular mask centred inside [16, 16, 80, 80]
+        let mut mask_data = vec![0u8; 32 * 32];
+        for y in 0..32 {
+            for x in 0..32 {
+                let dx = x as f32 + 0.5 - 16.0;
+                let dy = y as f32 + 0.5 - 16.0;
+                if dx * dx + dy * dy <= 10.0 * 10.0 {
+                    mask_data[y * 32 + x] = 255;
+                }
+            }
+        }
+        let mask = RegionMask::new(32, 32, mask_data).unwrap();
+        let item = RedactRegion::with_mask(Obb::from_xyxy([16.0, 16.0, 80.0, 80.0]), Some(mask));
+        let g = RegionGeom::from_region(&item, 0.0, 96, 96);
+        let bg_color = Rgb([10, 180, 90]);
+        let src_a = RgbImage::from_fn(96, 96, |x, y| {
+            if g.contains_px(x, y) {
+                Rgb([250, 20, 20])
+            } else {
+                bg_color
+            }
+        });
+        let src_b = RgbImage::from_fn(96, 96, |x, y| {
+            if g.contains_px(x, y) {
+                Rgb([15, 25, 240])
+            } else {
+                bg_color
+            }
+        });
+
+        let mut out_a = src_a.clone();
+        let mut out_b = src_b.clone();
+        let style = RedactStyle::Tinted { size: 6, seed: 42 };
+        redact_masked(&mut out_a, std::slice::from_ref(&item), 0.0, style);
+        redact_masked(&mut out_b, std::slice::from_ref(&item), 0.0, style);
+
+        // Box corners outside silhouette are untouched background.
+        assert_eq!(*out_a.get_pixel(17, 17), bg_color);
+        assert_eq!(*out_a.get_pixel(78, 78), bg_color);
+        // Centre inside silhouette is redacted identically regardless of source inside mask.
+        assert_ne!(*out_a.get_pixel(48, 48), Rgb([250, 20, 20]));
+        assert_eq!(out_a.get_pixel(48, 48), out_b.get_pixel(48, 48));
+
+        // Preview patch has alpha=0 at corners and alpha=255 at centre.
+        let patches = redaction_patches_masked(&src_a, &[item], 0.0, style);
+        assert_eq!(patches.len(), 1);
+        let p = &patches[0];
+        let pw = (p.rect[2] - p.rect[0]) as usize;
+        assert_eq!(p.rgba[3], 0); // top-left corner transparent
+        assert_eq!(p.rgba[(32 * pw + 32) * 4 + 3], 255); // centre opaque
+    }
+
+    #[test]
+    fn masked_redaction_with_pad_and_clipped_edge_preserves_silhouette_alignment() {
+        // Right-half mask in [0, 1]^2 on a box clipped past the left image border: [-60, 10, 40, 90].
+        // Uncropped x-span is [-60, 40] (width 100), so u in [0.7, 1.0] corresponds to x in [10, 40].
+        // With pad = 4.0, mask dilation expands slightly around x=10..40, but pixels near x=0..3
+        // (u in [0.60, 0.63]) must stay OUTSIDE the mask (no left-edge shift into clipped space).
+        let mut data = vec![0u8; 64 * 64];
+        for y in 0..64 {
+            for x in 45..64 {
+                data[y * 64 + x] = 255;
+            }
+        }
+        let mask = RegionMask::new(64, 64, data).unwrap();
+        let item = RedactRegion::with_mask(Obb::from_xyxy([-60.0, 10.0, 40.0, 90.0]), Some(mask));
+        let g = RegionGeom::from_region(&item, 4.0, 100, 100);
+        // Inside uncropped right strip x=30, y=50 (u=0.905) must be inside.
+        assert!(g.contains_px(30, 50));
+        // Near left border x=1, y=50 (u=0.615 < 45/64 - pad) must stay outside.
+        assert!(!g.contains_px(1, 50));
+
+        // Rotated OBB with a horizontal band mask along local v in [0.4, 0.6].
+        let mut band = vec![0u8; 32 * 32];
+        for y in 13..19 {
+            for x in 4..28 {
+                band[y * 32 + x] = 255;
+            }
+        }
+        let rot_mask = RegionMask::new(32, 32, band).unwrap();
+        let rot_obb = Obb::from_cxcywha(64.0, 64.0, 80.0, 40.0, std::f32::consts::FRAC_PI_4);
+        let rot_item = RedactRegion::with_mask(rot_obb, Some(rot_mask));
+        let rg = RegionGeom::from_region(&rot_item, 2.0, 128, 128);
+        // Centre (64, 64) and point along rotated +x axis (84, 84) lie on the band.
+        assert!(rg.contains_px(64, 64));
+        assert!(rg.contains_px(84, 84));
+        // Point along rotated +y axis (52, 76) is inside the OBB but outside the band.
+        assert!(!rg.contains_px(52, 76));
+    }
+
+    #[test]
+    fn export_check_masked_filter_allows_redacted_silhouette_but_flags_exposed_face_or_second_person() {
+        // Person silhouette occupying a centered vertical figure (~45% of OBB area) inside [20, 10, 120, 190].
+        let mut data = vec![0u8; 64 * 64];
+        for y in 4..62 {
+            for x in 18..46 {
+                data[y * 64 + x] = 255;
+            }
+        }
+        let mask = RegionMask::new(64, 64, data).unwrap();
+        let item = RedactRegion::with_mask(Obb::from_xyxy([20.0, 10.0, 120.0, 190.0]), Some(mask));
+        let geoms = vec![RegionGeom::from_region(&item, 2.0, 200, 200)];
+        let silhouette_obbs: Vec<Obb> = geoms.iter().filter_map(RegionGeom::silhouette_obb).collect();
+        assert_eq!(silhouette_obbs.len(), 1);
+        let sil_bbox = silhouette_obbs[0].bbox;
+
+        // 1) Re-detected `person` matching the already-redacted silhouette -> covered (no false alarm).
+        let self_person = Detection {
+            class: "person".into(),
+            class_id: 0,
+            score: 0.75,
+            bbox: sil_bbox,
+            angle: 0.0,
+        };
+        assert!(is_covered_by_redactions(&self_person, &[], true, &geoms, &silhouette_obbs, 200, 200));
+
+        // 2) Exposed `face` in the unmasked top-left corner of the box -> NOT covered (must fail check).
+        let corner_face = Detection {
+            class: "face".into(),
+            class_id: 1,
+            score: 0.85,
+            bbox: [22.0, 12.0, 44.0, 38.0],
+            angle: 0.0,
+        };
+        assert!(!is_covered_by_redactions(&corner_face, &[], true, &geoms, &silhouette_obbs, 200, 200));
+
+        // 3) Exposed `face` overlapping the silhouette box shape -> still NOT covered if unmasked area > 10%
+        //    (only `person` gets the silhouette-IoU exception).
+        let wide_face = Detection {
+            class: "face".into(),
+            class_id: 1,
+            score: 0.85,
+            bbox: [20.0, 10.0, 120.0, 190.0],
+            angle: 0.0,
+        };
+        assert!(!is_covered_by_redactions(&wide_face, &[], true, &geoms, &silhouette_obbs, 200, 200));
+
+        // 4) Second `person` peeking out of the unmasked right side -> NOT covered (low silhouette IoU).
+        let second_person = Detection {
+            class: "person".into(),
+            class_id: 0,
+            score: 0.80,
+            bbox: [95.0, 20.0, 160.0, 175.0],
+            angle: 0.0,
+        };
+        assert!(!is_covered_by_redactions(&second_person, &[], true, &geoms, &silhouette_obbs, 200, 200));
     }
 }

@@ -171,5 +171,7 @@
   "feedbackWhyBrowserTitle": "Warum im Browser absenden?",
   "feedbackWhyBrowserBody": "MosaicIt arbeitet vollständig offline ohne Netzwerkberechtigung und kann selbst keine Daten senden. Deine Auswahl wird lokal im Link-Fragment verpackt und zur endgültigen Prüfung im Systembrowser geöffnet.",
   "feedbackFpHint": "Grau gestrichelte Rahmen antippen, um sie als Fehlalarm zu melden",
-  "feedbackMarkAllFp": "Alle markieren"
+  "feedbackMarkAllFp": "Alle markieren",
+  "contourMask": "Konturmaske",
+  "boxMask": "Rechteckmaske"
 }

@@ -6,10 +6,10 @@ use image::{Rgb, RgbImage};
 use serde::Serialize;
 use unseen_core::{
     Calibrator, CocoDataset, DetectOptions, Detection, Detector, EvalOptions, Evaluator, FindOptions, GtImage,
-    KeyframeOptions, Keyframes, Manifest, ModelEntry, ModelMeta, RedactStyle, Resolution, Selection, Tracker,
-    export_check, find_similar, is_camera_photo, load_image, redact,
+    KeyframeOptions, Keyframes, Manifest, ModelEntry, ModelMeta, RedactRegion, RedactStyle, Resolution, Selection,
+    Tracker, export_check, export_check_masked, find_similar, is_camera_photo, load_image, redact, redact_masked,
 };
-use unseen_infer::{OrtBackend, OrtOptions, face_detector};
+use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
 #[derive(Parser)]
@@ -511,26 +511,42 @@ fn main() -> Result<()> {
             let src = load_image(&image)?;
             let opts = DetectOptions::default();
             let cands = det.candidates(&src, opts.min_score)?;
-            let boxes: Vec<_> = det
+            let dets: Vec<_> = det
                 .detections(&cands, &opts)?
                 .into_iter()
                 .filter(|d| match score {
                     Some(s) => d.score >= s,
                     None => det.selection(d) == Selection::Selected,
                 })
-                .map(|d| d.obb())
+                .collect();
+            let mut seg = if dets.iter().any(|d| d.class == "person") {
+                person_segmenter().ok()
+            } else {
+                None
+            };
+            let items: Vec<RedactRegion> = dets
+                .iter()
+                .map(|d| {
+                    let obb = d.obb();
+                    let mask = if d.class == "person" {
+                        seg.as_mut().and_then(|s| s.segment(&src, &obb).ok().flatten())
+                    } else {
+                        None
+                    };
+                    RedactRegion::with_mask(obb, mask)
+                })
                 .collect();
             let style = redact_style(style, color);
             let mut img = src.clone();
-            redact(&mut img, &boxes, pad, style);
-            let check = export_check(&mut det, &src, &img, Some(&cands), &boxes, pad, style)?;
+            redact_masked(&mut img, &items, pad, style);
+            let check = export_check_masked(&mut det, &src, &img, Some(&cands), &items, pad, style)?;
             if !check.passed() {
                 eprintln!("{}", serde_json::to_string_pretty(&check)?);
                 anyhow::ensure!(force, "self-check failed; rerun with --force to write anyway");
                 eprintln!("self-check failed; writing anyway (--force)");
             }
             img.save(&out)?;
-            eprintln!("redacted {} regions -> {}", boxes.len(), out.display());
+            eprintln!("redacted {} regions -> {}", items.len(), out.display());
         }
         Cmd::Video {
             model,

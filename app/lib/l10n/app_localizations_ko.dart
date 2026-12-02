@@ -338,6 +338,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get split => '분할';
 
   @override
+  String get contourMask => '윤곽 모자이크';
+
+  @override
+  String get boxMask => '사각형 모자이크';
+
+  @override
   String get mergeHint => '같은 값의 일부로 만들려면 다른 박스를 탭하세요';
 
   @override
