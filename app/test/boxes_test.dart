@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unseen/src/boxes.dart';
+import 'package:unseen/src/edit_session.dart';
+import 'dart:io';
 
 void main() {
   test('mergeFound selects covered boxes and adds the rest', () {
@@ -41,5 +45,54 @@ void main() {
       iou(const Rect.fromLTRB(0, 0, 10, 10), const Rect.fromLTRB(5, 0, 15, 10)),
       closeTo(1 / 3, 1e-9),
     );
+  });
+
+  test('rotated EditBox hit-test, corners, bounds and undo/redo', () {
+    final b = EditBox(
+      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 20),
+      angle: math.pi / 4, // 45 deg
+      className: 'barcode',
+      selected: true,
+      source: BoxSource.detector,
+    );
+    expect(b.isRotated, isTrue);
+    expect(b.containsPoint(const Offset(100, 100)), isTrue);
+    // Point along rotated +x axis (dx=30, dy=30) is inside; perpendicular (dx=30, dy=-30) is outside.
+    expect(b.containsPoint(const Offset(130, 130)), isTrue);
+    expect(b.containsPoint(const Offset(130, 70)), isFalse);
+    expect(b.boundingRect.width, greaterThan(80));
+    expect(b.corners, hasLength(4));
+    expect(canonicalizeAngle(math.pi * 0.75), closeTo(-math.pi / 4, 1e-6));
+
+    final session = EditSession([
+      Shot(File('a.jpg'), const Size(400, 400), [b]),
+    ]);
+    session.record();
+    b.angle = -0.3;
+    session.changed();
+    expect(b.angle, closeTo(-0.3, 1e-6));
+    session.undo();
+    expect(b.angle, closeTo(math.pi / 4, 1e-6));
+    session.redo();
+    expect(b.angle, closeTo(-0.3, 1e-6));
+
+    // Exact rotated IoU distinguishes crossed elongated bars from identical ones.
+    final barA = EditBox(
+      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 16),
+      angle: 0.5,
+      className: 'barcode',
+      selected: true,
+      source: BoxSource.detector,
+    );
+    final barB = EditBox(
+      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 16),
+      angle: -0.5,
+      className: 'barcode',
+      selected: false,
+      source: BoxSource.detector,
+    );
+    expect(barA.obbIou(barA), closeTo(1.0, 1e-4));
+    expect(barA.obbIou(barB), lessThan(0.35));
+    expect(barA.shareInside(barB), lessThan(0.4));
   });
 }

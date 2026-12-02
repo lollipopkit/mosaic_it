@@ -5,11 +5,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use image::RgbImage;
 use serde::Serialize;
 
-use crate::eval::iou;
 use crate::model::resize;
 use crate::{
-    Backend, Error, FACE, FaceDetector, ModelMeta, RawOutput, Resolution, Result, scale_for, scaled_size, shape_for,
-    tensor,
+    Backend, Error, FACE, FaceDetector, ModelMeta, Obb, RawOutput, Resolution, Result, scale_for, scaled_size,
+    shape_for, tensor,
 };
 
 /// Horizontal overlap between neighbouring tiles, in pixels.
@@ -60,8 +59,16 @@ pub struct Detection {
     pub class: String,
     pub class_id: usize,
     pub score: f32,
-    /// xyxy in original-image pixels.
+    /// Unrotated xyxy in original-image pixels; rotated by `angle` around its centre.
     pub bbox: [f32; 4],
+    /// Clockwise rotation in radians, in `[-pi/2, pi/2)`.
+    pub angle: f32,
+}
+
+impl Detection {
+    pub fn obb(&self) -> Obb {
+        Obb::new(self.bbox, self.angle)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -97,8 +104,8 @@ pub struct Candidates {
     /// scaled down for the graph ([`Resolution::Pt2`]).
     scale: [f32; 2],
     min_score: f32,
-    /// Per run of the graph: (class, score, xyxy in graph-input pixels).
-    runs: Vec<Vec<(usize, f32, [f32; 4])>>,
+    /// Per run of the graph: (class, score, Obb in graph-input pixels).
+    runs: Vec<Vec<(usize, f32, Obb)>>,
     /// (score, xyxy in original pixels) from the face detector, if any.
     faces: Vec<(f32, [f32; 4])>,
 }
@@ -463,16 +470,20 @@ impl Detector {
             .iter()
             .flatten()
             .filter(|&&(_, score, _)| score >= opts.min_score)
-            .map(|&(k, score, b)| Detection {
-                class: self.meta.classes[k].clone(),
-                class_id: k,
-                score,
-                bbox: [
-                    (b[0] * kx).clamp(0.0, w),
-                    (b[1] * ky).clamp(0.0, h),
-                    (b[2] * kx).clamp(0.0, w),
-                    (b[3] * ky).clamp(0.0, h),
-                ],
+            .map(|&(k, score, b)| {
+                let scaled = b.scale(kx, ky);
+                let obb = if self.meta.obb {
+                    scaled.clamp_center(w, h)
+                } else {
+                    scaled.clamp_edges(w, h)
+                };
+                Detection {
+                    class: self.meta.classes[k].clone(),
+                    class_id: k,
+                    score,
+                    bbox: obb.bbox,
+                    angle: obb.angle,
+                }
             })
             .collect::<Vec<_>>();
         let faces = c
@@ -489,6 +500,7 @@ impl Detector {
                     b[2].clamp(0.0, w),
                     b[3].clamp(0.0, h),
                 ],
+                angle: 0.0,
             });
         let mut dets = self.drop_covered(nms(cands.into_iter().chain(faces).collect(), opts.iou));
         dets.truncate(opts.max_detections);
@@ -510,9 +522,10 @@ impl Detector {
             if dets[a].class == FACE {
                 continue;
             }
+            let a_obb = dets[a].obb();
             keep[a] = !order[..i]
                 .iter()
-                .any(|&b| keep[b] && dets[b].class != FACE && covered(&dets[a].bbox, &dets[b].bbox));
+                .any(|&b| keep[b] && dets[b].class != FACE && covered(&a_obb, &dets[b].obb()));
         }
         dets.into_iter().zip(keep).filter_map(|(d, k)| k.then_some(d)).collect()
     }
@@ -560,7 +573,7 @@ fn run_tile(
     img: &RgbImage,
     t: &Tile,
     min_score: f32,
-) -> Result<Vec<(usize, f32, [f32; 4])>> {
+) -> Result<Vec<(usize, f32, Obb)>> {
     let out = backend.run(tensor(img, t.x, t.y, t.w, t.h).view())?;
     let mut raw = Vec::new();
     decode_tile(meta, &out, t, min_score, &mut raw)?;
@@ -575,9 +588,10 @@ fn decode_tile(
     out: &RawOutput,
     t: &Tile,
     min_score: f32,
-    raw: &mut Vec<(usize, f32, [f32; 4])>,
+    raw: &mut Vec<(usize, f32, Obb)>,
 ) -> Result<()> {
     let c = meta.classes.len();
+    let box_c = if meta.obb { 6 } else { 4 };
     if out.outputs.len() != 2 * meta.strides.len() {
         return Err(Error::Shape(format!(
             "{} outputs for {} strides",
@@ -591,28 +605,45 @@ fn decode_tile(
             view4(&out.outputs[2 * level + 1], stride)?,
         );
         let (_, sc, h, w) = scores.dim();
-        if sc != c || boxes.dim() != (1, 4, h, w) {
+        if sc != c || boxes.dim() != (1, box_c, h, w) {
             return Err(Error::Shape(format!(
-                "stride {stride}: scores {:?}, boxes {:?}, {c} classes",
+                "stride {stride}: scores {:?}, boxes {:?}, {c} classes (obb={})",
                 scores.dim(),
-                boxes.dim()
+                boxes.dim(),
+                meta.obb,
             )));
         }
         let s = stride as f32;
         for y in 0..h {
             for x in 0..w {
                 let (cx, cy) = ((x as f32 + 0.5) * s + t.x as f32, (y as f32 + 0.5) * s + t.y as f32);
-                let mut bbox = None;
+                let mut obb = None;
                 for k in 0..c {
                     let score = scores[[0, k, y, x]];
                     if score < min_score {
                         continue;
                     }
-                    let b = *bbox.get_or_insert_with(|| {
+                    let b = *obb.get_or_insert_with(|| {
                         let d = |i: usize| softplus(boxes[[0, i, y, x]]) * s;
-                        [cx - d(0), cy - d(1), cx + d(2), cy + d(3)]
+                        let (l, top, r, bot) = (d(0), d(1), d(2), d(3));
+                        if meta.obb {
+                            let (c2, s2) = (boxes[[0, 4, y, x]], boxes[[0, 5, y, x]]);
+                            let angle = if c2.abs() < 1e-6 && s2.abs() < 1e-6 {
+                                0.0
+                            } else {
+                                0.5 * s2.atan2(c2)
+                            };
+                            let (sin, cos) = angle.sin_cos();
+                            let (dx, dy) = ((r - l) * 0.5, (bot - top) * 0.5);
+                            let mx = cx + dx * cos - dy * sin;
+                            let my = cy + dx * sin + dy * cos;
+                            Obb::from_cxcywha(mx, my, l + r, top + bot, angle)
+                        } else {
+                            // TODO: remove 4-channel HBB decode path once format < 4 models are retired.
+                            Obb::from_xyxy([cx - l, cy - top, cx + r, cy + bot])
+                        }
                     });
-                    let (mx, my) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+                    let (mx, my) = b.center();
                     if mx >= t.own_x.0 && mx < t.own_x.1 && my >= t.own_y.0 && my < t.own_y.1 {
                         raw.push((k, score, b));
                     }
@@ -632,20 +663,19 @@ fn view4(a: &ndarray::ArrayD<f32>, stride: u32) -> Result<ndarray::ArrayView4<'_
 /// Share of `a`'s area inside `b` from which `a` counts as covered.
 const COVERED: f32 = 0.9;
 
-fn covered(a: &[f32; 4], b: &[f32; 4]) -> bool {
-    let area = (a[2] - a[0]).max(0.0) * (a[3] - a[1]).max(0.0);
-    let (w, h) = (a[2].min(b[2]) - a[0].max(b[0]), a[3].min(b[3]) - a[1].max(b[1]));
-    area > 0.0 && w > 0.0 && h > 0.0 && w * h >= COVERED * area
+fn covered(a: &Obb, b: &Obb) -> bool {
+    a.share_inside(b) >= COVERED
 }
 
-/// Class-wise greedy NMS. Output is sorted by descending score.
+/// Class-wise greedy rotated NMS. Output is sorted by descending score.
 pub fn nms(mut dets: Vec<Detection>, iou_thr: f32) -> Vec<Detection> {
     dets.sort_by(|a, b| b.score.total_cmp(&a.score));
     let mut keep: Vec<Detection> = Vec::with_capacity(dets.len().min(512));
     for d in dets {
+        let d_obb = d.obb();
         if keep
             .iter()
-            .all(|k| k.class_id != d.class_id || iou(&k.bbox, &d.bbox) <= iou_thr)
+            .all(|k| k.class_id != d.class_id || k.obb().iou(&d_obb) <= iou_thr)
         {
             keep.push(d);
         }
@@ -717,15 +747,16 @@ mod tests {
                 Resolution::Pt2 => crate::SHAPES.to_vec(),
             },
             resolution,
+            obb: false,
             calibration: None,
         };
         let runs = Arc::new(AtomicUsize::new(0));
         (Detector::new(meta, Box::new(Fake(Arc::clone(&runs)))), runs)
     }
 
-    fn key(d: &[Detection]) -> Vec<(usize, u32, [u32; 4])> {
+    fn key(d: &[Detection]) -> Vec<(usize, u32, [u32; 4], u32)> {
         d.iter()
-            .map(|d| (d.class_id, d.score.to_bits(), d.bbox.map(f32::to_bits)))
+            .map(|d| (d.class_id, d.score.to_bits(), d.bbox.map(f32::to_bits), d.angle.to_bits()))
             .collect()
     }
 
@@ -761,6 +792,7 @@ mod tests {
                 vec![[40.0, 300.0, 300.0, 340.0], [10.0, 900.0, 380.0, 960.0]],
             ] {
                 let mut out = src.clone();
+                let boxes: Vec<Obb> = boxes.into_iter().map(Obb::from_xyxy).collect();
                 crate::redact(&mut out, &boxes, 2.0, crate::RedactStyle::Noise { seed: 1 });
                 let want = det.detect(&out, &opts).unwrap();
                 runs.store(0, Ordering::Relaxed);
@@ -825,6 +857,7 @@ mod tests {
             input_size: None,
             shapes: vec![],
             resolution: crate::Resolution::Native,
+            obb: false,
             calibration: None,
         };
         let runs = Arc::default();
@@ -911,6 +944,7 @@ mod tests {
             input_size: None,
             shapes: vec![],
             resolution: crate::Resolution::Native,
+            obb: false,
             calibration: None,
         };
         let faces = FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default())));
@@ -982,6 +1016,7 @@ mod tests {
             input_size: None,
             shapes: crate::SHAPES.to_vec(),
             resolution: Resolution::Pt2,
+            obb: false,
             calibration: None,
         };
         let mut det = Detector::new(meta, Box::new(Avatar(0.9)));
@@ -1069,7 +1104,66 @@ mod tests {
             class_id,
             score,
             bbox,
+            angle: 0.0,
         }
+    }
+
+    #[test]
+    fn decodes_6ch_obb_and_runs_rotated_nms() {
+        struct Tilted(f32);
+        impl Backend for Tilted {
+            fn name(&self) -> String {
+                "tilted".into()
+            }
+            fn run(&mut self, input: ArrayView4<'_, f32>) -> Result<RawOutput> {
+                let (_, _, h, w) = input.dim();
+                let (oh, ow) = (h / 32, w / 32);
+                let mut scores = Array4::<f32>::zeros((1, 1, oh, ow));
+                let mut boxes = Array4::<f32>::zeros((1, 6, oh, ow));
+                let theta = self.0;
+                // Cell (2, 2) centre = (80, 80); softplus(x) * 32 = 32 -> l=t=r=b=32, w=64, h=64
+                let sp1 = (std::f32::consts::E - 1.0).ln();
+                scores[[0, 0, 2, 2]] = 0.9;
+                for i in 0..4 {
+                    boxes[[0, i, 2, 2]] = sp1;
+                }
+                boxes[[0, 4, 2, 2]] = (2.0 * theta).cos();
+                boxes[[0, 5, 2, 2]] = (2.0 * theta).sin();
+                Ok(RawOutput {
+                    outputs: vec![scores.into_dyn(), boxes.into_dyn()],
+                })
+            }
+        }
+        let meta = ModelMeta {
+            classes: vec!["plate".into()],
+            strides: vec![32],
+            input_size: None,
+            shapes: vec![],
+            resolution: Resolution::Native,
+            obb: true,
+            calibration: None,
+        };
+        let mut det = Detector::new(meta, Box::new(Tilted(0.35)));
+        let dets = det.detect(&RgbImage::new(160, 160), &DetectOptions::default()).unwrap();
+        assert_eq!(dets.len(), 1);
+        assert!((dets[0].angle - 0.35).abs() < 1e-4, "{:?}", dets[0]);
+        assert!((dets[0].obb().center().0 - 80.0).abs() < 1e-3);
+        // Crossed rotated bars survive rotated NMS.
+        let a = Detection {
+            class: "plate".into(),
+            class_id: 0,
+            score: 0.9,
+            bbox: [60.0, 90.0, 140.0, 110.0],
+            angle: 0.5,
+        };
+        let b = Detection {
+            class: "plate".into(),
+            class_id: 0,
+            score: 0.8,
+            bbox: [60.0, 90.0, 140.0, 110.0],
+            angle: -0.5,
+        };
+        assert_eq!(nms(vec![a, b], 0.5).len(), 2);
     }
 
     #[test]

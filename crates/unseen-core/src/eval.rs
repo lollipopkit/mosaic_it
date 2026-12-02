@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Detection, Error, Result};
+use crate::{Detection, Error, Obb, Result, obb_coverage};
 
 #[derive(Deserialize)]
 struct CocoFile {
@@ -29,6 +29,9 @@ struct CocoAnn {
     category_id: usize,
     /// xywh
     bbox: [f32; 4],
+    /// Optional oriented box `[cx, cy, w, h, angle]` (radians).
+    #[serde(default)]
+    obb: Option<[f32; 5]>,
 }
 
 #[derive(Deserialize)]
@@ -37,13 +40,13 @@ struct CocoCat {
     name: String,
 }
 
-/// Ground truth of one image; boxes are xyxy in original-image pixels.
+/// Ground truth of one image; boxes are oriented boxes in original-image pixels.
 pub struct GtImage {
     pub path: PathBuf,
     /// Generator template, if recorded; the report is also split by it.
     pub template: Option<String>,
     pub labels: Vec<usize>,
-    pub boxes: Vec<[f32; 4]>,
+    pub boxes: Vec<Obb>,
 }
 
 pub struct CocoDataset {
@@ -81,9 +84,15 @@ impl CocoDataset {
             if a.category_id >= cats.len() {
                 return Err(Error::Dataset(format!("unknown category {}", a.category_id)));
             }
-            let [x, y, w, h] = a.bbox;
+            let obb = match a.obb {
+                Some([cx, cy, w, h, ang]) => Obb::from_cxcywha(cx, cy, w, h, ang),
+                None => {
+                    let [x, y, w, h] = a.bbox;
+                    Obb::from_xyxy([x, y, x + w, y + h])
+                }
+            };
             images[i].labels.push(a.category_id);
-            images[i].boxes.push([x, y, x + w, y + h]);
+            images[i].boxes.push(obb);
         }
         Ok(Self {
             classes: cats.into_iter().map(|c| c.name).collect(),
@@ -260,10 +269,11 @@ impl Evaluator {
         let mut used = vec![false; gt.boxes.len()];
         let mut out = Vec::with_capacity(dets.len());
         for d in order {
+            let d_obb = d.obb();
             let mut best: Option<(usize, f32)> = None;
             for (j, (l, b)) in gt.labels.iter().zip(&gt.boxes).enumerate() {
                 if *l == d.class_id {
-                    let v = iou(&d.bbox, b);
+                    let v = d_obb.iou(b);
                     if best.is_none_or(|(_, bv)| v > bv) {
                         best = Some((j, v));
                     }
@@ -276,16 +286,16 @@ impl Evaluator {
             out.push((d.class_id, d.score, tp));
         }
 
-        let kept: Vec<[f32; 4]> = dets
+        let kept: Vec<Obb> = dets
             .iter()
             .filter(|d| d.score >= self.opts.score)
-            .map(|d| d.bbox)
+            .map(Detection::obb)
             .collect();
         let gts = gt
             .labels
             .iter()
             .zip(&gt.boxes)
-            .map(|(&l, b)| (l, coverage(b, &kept) >= self.opts.cover))
+            .map(|(&l, b)| (l, obb_coverage(b, &kept) >= self.opts.cover))
             .collect();
         ImageResult {
             dets: out,
@@ -324,21 +334,6 @@ fn ap50(dets: &mut [(f32, bool)], npos: usize) -> f64 {
     (1..rec.len()).map(|i| (rec[i] - rec[i - 1]) * prec[i]).sum()
 }
 
-/// Fraction of `gt` inside the union of `preds`, sampled on a 16x4 grid.
-pub(crate) fn coverage(gt: &[f32; 4], preds: &[[f32; 4]]) -> f32 {
-    const GX: usize = 16;
-    const GY: usize = 4;
-    let mut hit = 0;
-    for j in 0..GY {
-        let y = gt[1] + (j as f32 + 0.5) / GY as f32 * (gt[3] - gt[1]);
-        for i in 0..GX {
-            let x = gt[0] + (i as f32 + 0.5) / GX as f32 * (gt[2] - gt[0]);
-            hit += preds.iter().any(|p| x >= p[0] && x <= p[2] && y >= p[1] && y <= p[3]) as usize;
-        }
-    }
-    hit as f32 / (GX * GY) as f32
-}
-
 pub(crate) fn iou(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     let iw = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0);
     let ih = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
@@ -357,6 +352,7 @@ mod tests {
             class_id,
             score,
             bbox,
+            angle: 0.0,
         }
     }
 
@@ -365,7 +361,7 @@ mod tests {
             path: PathBuf::new(),
             template: None,
             labels,
-            boxes,
+            boxes: boxes.into_iter().map(Obb::from_xyxy).collect(),
         }
     }
 
@@ -373,7 +369,7 @@ mod tests {
     fn perfect_detections() {
         let mut e = Evaluator::new(vec!["a".into(), "b".into()], EvalOptions::default());
         let g = gt(vec![0, 1], vec![[0.0, 0.0, 10.0, 10.0], [20.0, 0.0, 40.0, 10.0]]);
-        e.add(&g, &[det(0, 0.9, g.boxes[0]), det(1, 0.8, g.boxes[1])]).unwrap();
+        e.add(&g, &[det(0, 0.9, g.boxes[0].bbox), det(1, 0.8, g.boxes[1].bbox)]).unwrap();
         let r = e.finish();
         assert_eq!(r.map50, 1.0);
         assert_eq!(r.cover_recall, 1.0);
@@ -390,9 +386,9 @@ mod tests {
         e.add(
             &g,
             &[
-                det(0, 0.9, g.boxes[0]),
-                det(0, 0.8, g.boxes[0]),
-                det(0, 0.7, g.boxes[1]),
+                det(0, 0.9, g.boxes[0].bbox),
+                det(0, 0.8, g.boxes[0].bbox),
+                det(0, 0.7, g.boxes[1].bbox),
             ],
         )
         .unwrap();
@@ -440,8 +436,8 @@ mod tests {
     fn out_of_range_class_is_an_error() {
         let mut e = Evaluator::new(vec!["a".into()], EvalOptions::default());
         let g = gt(vec![0], vec![[0.0, 0.0, 10.0, 10.0]]);
-        assert!(e.add(&g, &[det(1, 0.9, g.boxes[0])]).is_err());
-        assert!(e.add(&gt(vec![1], vec![g.boxes[0]]), &[]).is_err());
+        assert!(e.add(&g, &[det(1, 0.9, g.boxes[0].bbox)]).is_err());
+        assert!(e.add(&gt(vec![1], vec![g.boxes[0].bbox]), &[]).is_err());
         assert_eq!(e.finish().images, 0);
     }
 
@@ -449,7 +445,7 @@ mod tests {
     fn class_without_gt_is_nan_and_excluded() {
         let mut e = Evaluator::new(vec!["a".into(), "b".into()], EvalOptions::default());
         let g = gt(vec![0], vec![[0.0, 0.0, 10.0, 10.0]]);
-        e.add(&g, &[det(0, 0.9, g.boxes[0])]).unwrap();
+        e.add(&g, &[det(0, 0.9, g.boxes[0].bbox)]).unwrap();
         let r = e.finish();
         assert!(r.classes["b"].ap50.is_nan());
         assert_eq!(r.map50, 1.0);

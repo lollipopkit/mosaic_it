@@ -256,6 +256,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
               top: r.top,
               right: r.right,
               bottom: r.bottom,
+              angle: 0,
             ),
         ];
         // Windows ShellExecuteW caps URLs at ~32 KiB, so skip encoding an
@@ -658,9 +659,9 @@ class _FeedbackPreview extends StatelessWidget {
       (EditBox, bool)? best;
       double bestArea = double.infinity;
       for (final entry in candidates) {
-        final r = entry.$1.rect;
-        if ((pad == 0 ? r : r.inflate(pad)).contains(p)) {
-          final area = r.width * r.height;
+        final b = entry.$1;
+        if (b.containsPoint(p, pad: pad)) {
+          final area = b.rect.width * b.rect.height;
           if (area < bestArea) {
             best = entry;
             bestArea = area;
@@ -812,18 +813,36 @@ class _FeedbackOverlayPainter extends CustomPainter {
 
     final maskedMode = draft.mode == FeedbackPrivacyMode.masked;
 
-    // 1. Kept model boxes (TP): blacked out in masked mode, green outline in full.
+    void withRotation(EditBox b, VoidCallback draw) {
+      if (!b.isRotated) {
+        draw();
+        return;
+      }
+      final c = b.rect.center;
+      canvas
+        ..save()
+        ..translate(c.dx, c.dy)
+        ..rotate(b.angle)
+        ..translate(-c.dx, -c.dy);
+      draw();
+      canvas.restore();
+    }
+
+    // 1. Kept model boxes (TP): blacked out in masked mode (matching uploaded
+    // boundingRect blackout), green rotated outline in full mode.
     for (final b in draft.keptModelBoxes) {
       if (maskedMode) {
-        canvas.drawRect(b.rect, Paint()..color = Colors.black);
+        canvas.drawRect(b.boundingRect, Paint()..color = Colors.black);
       } else {
-        canvas.drawRect(
-          b.rect,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5 * px
-            ..color = _FeedbackColors.keptFull,
-        );
+        withRotation(b, () {
+          canvas.drawRect(
+            b.rect,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5 * px
+              ..color = _FeedbackColors.keptFull,
+          );
+        });
       }
     }
 
@@ -831,24 +850,35 @@ class _FeedbackOverlayPainter extends CustomPainter {
     for (final b in draft.uncheckedModelBoxes) {
       final isFp = draft.confirmedFp.contains(b);
       if (isFp) {
-        canvas
-          ..drawRect(
-            b.rect,
-            Paint()..color = _FeedbackColors.fpConfirmed.withValues(alpha: .16),
-          )
-          ..drawRect(
-            b.rect,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2 * px
-              ..color = _FeedbackColors.fpConfirmed,
-          );
-        _drawPill(canvas, b.rect, labelFp, _FeedbackColors.fpConfirmed, px);
-      } else {
-        drawDashedRect(canvas, b.rect, _FeedbackColors.preference, px, 1.5);
+        withRotation(b, () {
+          canvas
+            ..drawRect(
+              b.rect,
+              Paint()..color = _FeedbackColors.fpConfirmed.withValues(alpha: .16),
+            )
+            ..drawRect(
+              b.rect,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2 * px
+                ..color = _FeedbackColors.fpConfirmed,
+            );
+        });
         _drawPill(
           canvas,
-          b.rect,
+          b.boundingRect,
+          labelFp,
+          _FeedbackColors.fpConfirmed,
+          px,
+        );
+      } else {
+        withRotation(
+          b,
+          () => drawDashedRect(canvas, b.rect, _FeedbackColors.preference, px, 1.5),
+        );
+        _drawPill(
+          canvas,
+          b.boundingRect,
           labelPreference,
           _FeedbackColors.preference,
           px,
@@ -860,29 +890,37 @@ class _FeedbackOverlayPainter extends CustomPainter {
     for (final b in draft.missedBoxes) {
       final masked = maskedMode && draft.userMaskedFn.contains(b);
       if (masked) {
-        canvas.drawRect(b.rect, Paint()..color = Colors.black);
-        drawDashedRect(canvas, b.rect, _FeedbackColors.missed, px, 1.8);
+        canvas.drawRect(b.boundingRect, Paint()..color = Colors.black);
+        drawDashedRect(canvas, b.boundingRect, _FeedbackColors.missed, px, 1.8);
         _drawPill(
           canvas,
-          b.rect,
+          b.boundingRect,
           labelMissedMasked,
           _FeedbackColors.missed,
           px,
         );
       } else {
-        canvas
-          ..drawRect(
-            b.rect,
-            Paint()..color = _FeedbackColors.missed.withValues(alpha: .14),
-          )
-          ..drawRect(
-            b.rect,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2 * px
-              ..color = _FeedbackColors.missed,
-          );
-        _drawPill(canvas, b.rect, labelMissed, _FeedbackColors.missed, px);
+        withRotation(b, () {
+          canvas
+            ..drawRect(
+              b.rect,
+              Paint()..color = _FeedbackColors.missed.withValues(alpha: .14),
+            )
+            ..drawRect(
+              b.rect,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2 * px
+                ..color = _FeedbackColors.missed,
+            );
+        });
+        _drawPill(
+          canvas,
+          b.boundingRect,
+          labelMissed,
+          _FeedbackColors.missed,
+          px,
+        );
       }
     }
 

@@ -125,6 +125,7 @@ class _VideoPageState extends State<VideoPage> {
             b.rect.right,
             b.rect.bottom,
           ),
+          angle: b.rect.angle,
           className: s.tracks[b.track].className,
           selected: _on.contains(b.track),
           review: s.tracks[b.track].state == RegionState.review,
@@ -147,6 +148,7 @@ class _VideoPageState extends State<VideoPage> {
           top: r.top,
           right: r.right,
           bottom: r.bottom,
+          angle: 0,
         ),
       );
       final s = p.summary();

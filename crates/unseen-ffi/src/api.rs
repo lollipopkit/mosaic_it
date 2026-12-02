@@ -6,9 +6,9 @@ use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use image::Rgb;
 use unseen_core::{
-    Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, RedactStyle,
-    Resolution, Selection, Threshold, Timeline, Tracker, blake3_file, export_check, find_similar, is_camera_photo,
-    load_image, redact, redaction_patches,
+    Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, Obb,
+    RedactStyle, Resolution, Selection, Threshold, Timeline, Tracker, blake3_file, export_check, find_similar,
+    is_camera_photo, load_image, redact, redaction_patches,
 };
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
@@ -79,13 +79,15 @@ pub struct Region {
     pub rect: PixelRect,
 }
 
-/// xyxy in image pixels.
+/// Unrotated xyxy in image pixels, rotated clockwise around its centre by
+/// `angle` radians in `[-pi/2, pi/2)`.
 #[derive(Clone, Copy, Debug)]
 pub struct PixelRect {
     pub left: f32,
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
+    pub angle: f32,
 }
 
 pub struct Detected {
@@ -148,7 +150,7 @@ fn region(d: &Detection, state: RegionState) -> Region {
         class_name: d.class.clone(),
         score: d.score,
         state,
-        rect: pixel_rect(d.bbox),
+        rect: pixel_rect(d.obb()),
     }
 }
 
@@ -164,8 +166,11 @@ impl From<Fill> for RedactStyle {
     }
 }
 
-fn boxes_of(rects: &[PixelRect]) -> Vec<[f32; 4]> {
-    rects.iter().map(|r| [r.left, r.top, r.right, r.bottom]).collect()
+fn boxes_of(rects: &[PixelRect]) -> Vec<Obb> {
+    rects
+        .iter()
+        .map(|r| Obb::new([r.left, r.top, r.right, r.bottom], r.angle))
+        .collect()
 }
 
 /// What export would draw over each of `rects`, for the editor to overlay.
@@ -183,12 +188,13 @@ pub fn redaction_preview(image_path: String, rects: Vec<PixelRect>, fill: Fill) 
         .collect())
 }
 
-fn pixel_rect(b: [f32; 4]) -> PixelRect {
+fn pixel_rect(o: Obb) -> PixelRect {
     PixelRect {
-        left: b[0],
-        top: b[1],
-        right: b[2],
-        bottom: b[3],
+        left: o.bbox[0],
+        top: o.bbox[1],
+        right: o.bbox[2],
+        bottom: o.bbox[3],
+        angle: o.angle,
     }
 }
 
@@ -434,12 +440,12 @@ pub fn find_similar_regions(
     target_path: Option<String>,
 ) -> Result<Vec<PixelRect>> {
     let img = open(&image_path)?;
-    let q = [rect.left, rect.top, rect.right, rect.bottom];
+    let q = Obb::new([rect.left, rect.top, rect.right, rect.bottom], rect.angle).aabb();
     let found = match target_path.filter(|t| *t != image_path) {
         Some(t) => find_similar(&img, q, &open(&t)?, None, &FindOptions::default()),
         None => find_similar(&img, q, &img, Some(q), &FindOptions::default()),
     };
-    Ok(found.into_iter().map(|m| pixel_rect(m.bbox)).collect())
+    Ok(found.into_iter().map(|m| pixel_rect(Obb::from_xyxy(m.bbox))).collect())
 }
 
 /// One object across a video (`unseen_core::Track`), indexed by its
@@ -616,7 +622,7 @@ impl VideoProject {
         let (tl, _, _) = self.analysed.as_mut().context("the video has not been analysed")?;
         let i = tl.add_manual(
             frame as usize,
-            [rect.left, rect.top, rect.right, rect.bottom],
+            Obb::new([rect.left, rect.top, rect.right, rect.bottom], rect.angle),
             MANUAL,
             |k| load_image(&keyframe_file(&cache, k)),
         )?;
@@ -668,7 +674,7 @@ impl VideoProject {
         let (mut failed, mut done) = (None, 0);
         for (i, frame) in reader.enumerate() {
             let frame = frame?;
-            let boxes: Vec<[f32; 4]> = keep.iter().filter_map(|t| tl.box_at(t, i)).collect();
+            let boxes: Vec<Obb> = keep.iter().filter_map(|t| tl.box_at(t, i)).collect();
             let mut img = frame.image.clone();
             redact(&mut img, &boxes, PAD, style);
             if tl.keyframes.binary_search(&i).is_ok() {

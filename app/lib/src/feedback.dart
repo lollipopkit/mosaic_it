@@ -394,7 +394,7 @@ class FeedbackDraft {
     final bounds = Offset.zero & shot!.size;
     final rects = <Rect>[];
     for (final b in [...keptModelBoxes, ...userMaskedFn]) {
-      final clipped = b.rect.intersect(bounds);
+      final clipped = b.boundingRect.intersect(bounds);
       if (clipped.width > 0 && clipped.height > 0) rects.add(clipped);
     }
     return rects;
@@ -423,7 +423,7 @@ class FeedbackDraft {
       missedEntries: List.unmodifiable([
         for (final b in missedBoxes)
           (
-            rect: b.rect,
+            rect: b.boundingRect,
             className: b.className,
             score: b.score,
             maskedByUser: userMaskedFn.contains(b),
@@ -432,12 +432,20 @@ class FeedbackDraft {
       confirmedFpEntries: List.unmodifiable([
         for (final b in uncheckedModelBoxes)
           if (confirmedFp.contains(b))
-            (rect: b.rect, initialClass: b.initialClass, score: b.score),
+            (
+              rect: b.boundingRect,
+              initialClass: b.initialClass,
+              score: b.score,
+            ),
       ]),
       uncheckedEntries: List.unmodifiable([
         for (final b in uncheckedModelBoxes)
           if (!confirmedFp.contains(b))
-            (rect: b.rect, initialClass: b.initialClass, score: b.score),
+            (
+              rect: b.boundingRect,
+              initialClass: b.initialClass,
+              score: b.score,
+            ),
       ]),
       excludedPreferenceCount: excludedPreferenceCount,
       tags: List.unmodifiable(tags),

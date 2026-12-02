@@ -472,9 +472,13 @@ fn main() -> Result<()> {
                 let boxes: Vec<_> = shown
                     .iter()
                     .map(|s| {
-                        let [x0, y0, x1, y1] = s.det.bbox;
+                        let obb = s.det.obb();
+                        let [x0, y0, x1, y1] = obb.aabb();
+                        let (cx, cy) = obb.center();
+                        let (bw, bh) = obb.size();
                         serde_json::json!({
                             "bbox": [x0, y0, x1 - x0, y1 - y0],
+                            "obb": [cx, cy, bw, bh, obb.angle],
                             "category": s.det.class,
                             "score": s.det.score,
                             "selection": s.selection,
@@ -514,7 +518,7 @@ fn main() -> Result<()> {
                     Some(s) => d.score >= s,
                     None => det.selection(d) == Selection::Selected,
                 })
-                .map(|d| d.bbox)
+                .map(|d| d.obb())
                 .collect();
             let style = redact_style(style, color);
             let mut img = src.clone();

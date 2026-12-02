@@ -342,23 +342,30 @@ class ModelInfo {
           selectThresholds == other.selectThresholds;
 }
 
-/// xyxy in image pixels.
+/// Unrotated xyxy in image pixels, rotated clockwise around its centre by
+/// `angle` radians in `[-pi/2, pi/2)`.
 class PixelRect {
   final double left;
   final double top;
   final double right;
   final double bottom;
+  final double angle;
 
   const PixelRect({
     required this.left,
     required this.top,
     required this.right,
     required this.bottom,
+    required this.angle,
   });
 
   @override
   int get hashCode =>
-      left.hashCode ^ top.hashCode ^ right.hashCode ^ bottom.hashCode;
+      left.hashCode ^
+      top.hashCode ^
+      right.hashCode ^
+      bottom.hashCode ^
+      angle.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -368,7 +375,8 @@ class PixelRect {
           left == other.left &&
           top == other.top &&
           right == other.right &&
-          bottom == other.bottom;
+          bottom == other.bottom &&
+          angle == other.angle;
 }
 
 /// A redacted region's pixels for previews: `width` x `height` RGBA at

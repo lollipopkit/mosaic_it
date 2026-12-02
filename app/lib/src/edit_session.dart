@@ -134,17 +134,18 @@ class _Snapshot {
   _Snapshot.of(this.shot)
     : _boxes = [
         for (final b in shot.boxes)
-          (b, b.rect, b.className, b.selected, b.group),
+          (b, b.rect, b.angle, b.className, b.selected, b.group),
       ];
 
   final Shot shot;
-  final List<(EditBox, Rect, String, bool, int?)> _boxes;
+  final List<(EditBox, Rect, double, String, bool, int?)> _boxes;
 
   void restore() {
     shot.boxes = [
-      for (final (b, rect, cls, sel, group) in _boxes)
+      for (final (b, rect, angle, cls, sel, group) in _boxes)
         b
           ..rect = rect
+          ..angle = angle
           ..className = cls
           ..selected = sel
           ..group = group,

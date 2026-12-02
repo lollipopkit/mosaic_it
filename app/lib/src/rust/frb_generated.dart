@@ -1162,13 +1162,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PixelRect dco_decode_pixel_rect(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return PixelRect(
       left: dco_decode_f_32(arr[0]),
       top: dco_decode_f_32(arr[1]),
       right: dco_decode_f_32(arr[2]),
       bottom: dco_decode_f_32(arr[3]),
+      angle: dco_decode_f_32(arr[4]),
     );
   }
 
@@ -1772,11 +1773,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_top = sse_decode_f_32(deserializer);
     var var_right = sse_decode_f_32(deserializer);
     var var_bottom = sse_decode_f_32(deserializer);
+    var var_angle = sse_decode_f_32(deserializer);
     return PixelRect(
       left: var_left,
       top: var_top,
       right: var_right,
       bottom: var_bottom,
+      angle: var_angle,
     );
   }
 
@@ -2396,6 +2399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.top, serializer);
     sse_encode_f_32(self.right, serializer);
     sse_encode_f_32(self.bottom, serializer);
+    sse_encode_f_32(self.angle, serializer);
   }
 
   @protected

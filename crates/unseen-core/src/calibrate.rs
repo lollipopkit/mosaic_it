@@ -19,9 +19,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use statrs::distribution::{Binomial, DiscreteCDF};
 
-use crate::eval::coverage;
 use crate::model::UNCALIBRATED_SELECT;
-use crate::{Detection, Error, GtImage, Result};
+use crate::{Detection, Error, GtImage, Obb, Result, obb_coverage};
 
 /// Candidate thresholds, ascending. Detections below the lowest are never
 /// produced by [`crate::DetectOptions::default`].
@@ -104,11 +103,12 @@ impl Calibrator {
         let mut by_class: Vec<Vec<&Detection>> = vec![Vec::new(); n];
         for d in dets {
             by_class[d.class_id].push(d);
+            let d_obb = d.obb();
             let hit = gt
                 .labels
                 .iter()
                 .zip(&gt.boxes)
-                .any(|(&c, b)| c == d.class_id && inside(&d.bbox, b) >= ON_BOX);
+                .any(|(&c, b)| c == d.class_id && d_obb.share_inside(b) >= ON_BOX);
             self.dets[d.class_id].push((d.score, hit));
         }
         for v in &mut by_class {
@@ -117,11 +117,11 @@ impl Calibrator {
         for (&c, b) in gt.labels.iter().zip(&gt.boxes) {
             // Lower the threshold one detection at a time until the box is
             // covered; the score of the detection that completed it is s*.
-            let mut kept = Vec::new();
+            let mut kept: Vec<Obb> = Vec::new();
             let mut s = 0.0;
             for d in &by_class[c] {
-                kept.push(d.bbox);
-                if coverage(b, &kept) >= self.cover {
+                kept.push(d.obb());
+                if obb_coverage(b, &kept) >= self.cover {
                     s = d.score;
                     break;
                 }
@@ -218,13 +218,6 @@ fn review(dets: &[(f32, bool)], select: f32, precision: f64) -> f32 {
         .unwrap_or(select)
 }
 
-/// Share of `a`'s area inside `b`.
-fn inside(a: &[f32; 4], b: &[f32; 4]) -> f32 {
-    let iw = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0);
-    let ih = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
-    iw * ih / ((a[2] - a[0]) * (a[3] - a[1])).max(1e-9)
-}
-
 /// P(X ≤ k) for X ~ Binomial(n, p).
 fn binom_cdf(k: usize, n: usize, p: f64) -> f64 {
     Binomial::new(p, n as u64).map_or(1.0, |b| b.cdf(k as u64))
@@ -305,13 +298,14 @@ mod tests {
             path: PathBuf::new(),
             template: None,
             labels: vec![0],
-            boxes: vec![[0.0, 0.0, 100.0, 10.0]],
+            boxes: vec![Obb::from_xyxy([0.0, 0.0, 100.0, 10.0])],
         };
         let d = |s, b| Detection {
             class: String::new(),
             class_id: 0,
             score: s,
             bbox: b,
+            angle: 0.0,
         };
         // Left half at 0.9, right half at 0.4: covered only once both count.
         c.add(&gt, &[d(0.9, [0.0, 0.0, 50.0, 10.0]), d(0.4, [50.0, 0.0, 100.0, 10.0])])

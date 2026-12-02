@@ -27,6 +27,9 @@ pub struct ModelMeta {
     /// The input scale the model was trained at. Required, so a model fails
     /// to load instead of running at a scale it was not trained at.
     pub resolution: Resolution,
+    /// 6-channel oriented box outputs (ltrb + cos 2*theta, sin 2*theta).
+    #[serde(default)]
+    pub obb: bool,
     #[serde(default)]
     pub calibration: Option<Calibration>,
 }
@@ -229,6 +232,7 @@ mod tests {
             input_size: Some(size),
             shapes: vec![],
             resolution: Resolution::Native,
+            obb: false,
             calibration: None,
         };
         assert!(meta([1280, 1280]).validate().is_ok());

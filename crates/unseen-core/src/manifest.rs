@@ -20,7 +20,8 @@ pub const MIN_FORMAT: u32 = 2;
 
 /// Newest model format this build can run: see [`ModelEntry::format`].
 /// 3: `resolution: "pt2"` models (phone screenshots scaled, input shapes).
-pub const FORMAT: u32 = 3;
+/// 4: oriented bounding boxes (6-channel box head, sidecar `obb: true`).
+pub const FORMAT: u32 = 4;
 
 /// Verifies the published manifest (hex Ed25519). The secret key signs it in
 /// `models/publish.sh`.

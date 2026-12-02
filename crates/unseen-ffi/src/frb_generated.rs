@@ -1132,11 +1132,13 @@ impl SseDecode for crate::api::PixelRect {
         let mut var_top = <f32>::sse_decode(deserializer);
         let mut var_right = <f32>::sse_decode(deserializer);
         let mut var_bottom = <f32>::sse_decode(deserializer);
+        let mut var_angle = <f32>::sse_decode(deserializer);
         return crate::api::PixelRect {
             left: var_left,
             top: var_top,
             right: var_right,
             bottom: var_bottom,
+            angle: var_angle,
         };
     }
 }
@@ -1542,6 +1544,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::PixelRect {
             self.top.into_into_dart().into_dart(),
             self.right.into_into_dart().into_dart(),
             self.bottom.into_into_dart().into_dart(),
+            self.angle.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2046,6 +2049,7 @@ impl SseEncode for crate::api::PixelRect {
         <f32>::sse_encode(self.top, serializer);
         <f32>::sse_encode(self.right, serializer);
         <f32>::sse_encode(self.bottom, serializer);
+        <f32>::sse_encode(self.angle, serializer);
     }
 }
 

@@ -13,25 +13,27 @@ import 'rust/api.dart';
 /// [patches] as images where they go, in image pixels.
 Future<List<(Rect, ui.Image)>> decodePatches(List<PreviewPatch> patches) =>
     Future.wait(
-      patches.map((p) async {
-        final done = Completer<ui.Image>();
-        ui.decodeImageFromPixels(
-          p.rgba,
-          p.width,
-          p.height,
-          ui.PixelFormat.rgba8888,
-          done.complete,
-        );
-        return (
-          Rect.fromLTWH(
-            p.left.toDouble(),
-            p.top.toDouble(),
-            p.width.toDouble(),
-            p.height.toDouble(),
-          ),
-          await done.future,
-        );
-      }),
+      patches
+          .where((p) => p.width > 0 && p.height > 0 && p.rgba.isNotEmpty)
+          .map((p) async {
+            final done = Completer<ui.Image>();
+            ui.decodeImageFromPixels(
+              p.rgba,
+              p.width,
+              p.height,
+              ui.PixelFormat.rgba8888,
+              done.complete,
+            );
+            return (
+              Rect.fromLTWH(
+                p.left.toDouble(),
+                p.top.toDouble(),
+                p.width.toDouble(),
+                p.height.toDouble(),
+              ),
+              await done.future,
+            );
+          }),
     );
 
 /// A dashed rectangle with [width] screen-pixel strokes; [px] is one screen
@@ -133,8 +135,13 @@ class _Resize extends _Grab {
   _Resize(this.box, this.anchor);
   final EditBox box;
 
-  /// The corner that stays put.
+  /// The corner that stays put (in image coordinates).
   final Offset anchor;
+}
+
+class _Rotate extends _Grab {
+  _Rotate(this.box);
+  final EditBox box;
 }
 
 class _Draw extends _Grab {
@@ -168,6 +175,12 @@ class _BoxEditorState extends State<BoxEditor> {
 
   /// Screen pixels around a handle that still grab it.
   static const _handleReach = 22.0;
+
+  /// Screen pixels above the top edge where the rotation handle sits.
+  static const _rotateStem = 24.0;
+
+  /// Angles within ~3 deg of horizontal snap cleanly to 0 when rotating.
+  static const _snapRad = 0.052;
   static const _minScale = 0.05, _maxScale = 16.0;
 
   @override
@@ -209,33 +222,25 @@ class _BoxEditorState extends State<BoxEditor> {
   /// ones stay on screen until the new ones are decoded.
   void _refreshPreviews() {
     final f = widget.fill;
-    final rects = [
+    final selected = [
       for (final b in _shot.boxes)
-        if (b.selected) b.rect,
+        if (b.selected) b.toPixelRect(),
     ];
     final path = _shot.image.path;
     final key = f == null
         ? null
-        : '$path ${f.style} ${f.color} ${f.seed} ${rects.join(';')}';
+        : '$path ${f.style} ${f.color} ${f.seed} ${[for (final r in selected) '${r.left},${r.top},${r.right},${r.bottom}@${r.angle.toStringAsFixed(4)}'].join(';')}';
     if (key == _previewKey) return;
     _previewKey = key;
     _previewTimer?.cancel();
-    if (f == null || rects.isEmpty) {
+    if (f == null || selected.isEmpty) {
       _setPreviews([]);
       return;
     }
     _previewTimer = Timer(const Duration(milliseconds: 80), () async {
       final patches = await redactionPreview(
         imagePath: path,
-        rects: [
-          for (final r in rects)
-            PixelRect(
-              left: r.left,
-              top: r.top,
-              right: r.right,
-              bottom: r.bottom,
-            ),
-        ],
+        rects: selected,
         fill: f,
       );
       final next = await decodePatches(patches);
@@ -301,7 +306,7 @@ class _BoxEditorState extends State<BoxEditor> {
   /// or one a tap has added).
   List<EditBox> get _offered => [
     for (final h in _shot.hidden)
-      if (!_covered(h.rect)) h,
+      if (!_covered(h)) h,
   ];
 
   /// Smallest box under [p]: nested boxes stay reachable.
@@ -309,7 +314,7 @@ class _BoxEditorState extends State<BoxEditor> {
   EditBox? _hit(Offset p, {List<EditBox>? among}) {
     EditBox? best;
     for (final b in among ?? _shot.boxes) {
-      if (b.rect.contains(p) &&
+      if (b.containsPoint(p) &&
           (best == null || _area(b.rect) < _area(best.rect))) {
         best = b;
       }
@@ -317,17 +322,16 @@ class _BoxEditorState extends State<BoxEditor> {
     return best;
   }
 
+  /// Image-coordinate centre of the rotation handle of [b].
+  Offset _rotateHandle(EditBox b) =>
+      b.toWorld(Offset(0, -b.rect.height * 0.5 - _rotateStem / _zoom));
+
   /// The corner of the active box near [p], as the opposite (fixed) corner.
   Offset? _handleAnchor(EditBox b, Offset p) {
     final reach = _handleReach / _zoom;
-    final r = b.rect;
-    for (final (c, anchor) in [
-      (r.topLeft, r.bottomRight),
-      (r.topRight, r.bottomLeft),
-      (r.bottomLeft, r.topRight),
-      (r.bottomRight, r.topLeft),
-    ]) {
-      if ((c - p).distance <= reach) return anchor;
+    final cs = b.corners;
+    for (var i = 0; i < 4; i++) {
+      if ((cs[i] - p).distance <= reach) return cs[(i + 2) % 4];
     }
     return null;
   }
@@ -348,11 +352,16 @@ class _BoxEditorState extends State<BoxEditor> {
     final a = _s.active;
     _Grab? g;
     if (a != null) {
-      final anchor = _handleAnchor(a, p);
-      if (anchor != null) {
-        g = _Resize(a, anchor);
-      } else if (a.rect.contains(p)) {
-        g = _Move(a, p, a.rect);
+      final reach = _handleReach / _zoom;
+      if ((_rotateHandle(a) - p).distance <= reach) {
+        g = _Rotate(a);
+      } else {
+        final anchor = _handleAnchor(a, p);
+        if (anchor != null) {
+          g = _Resize(a, anchor);
+        } else if (a.containsPoint(p)) {
+          g = _Move(a, p, a.rect);
+        }
       }
     }
     if (g == null && widget.drawing) g = _Draw(p);
@@ -383,17 +392,70 @@ class _BoxEditorState extends State<BoxEditor> {
     setState(() {
       switch (g) {
         case _Move(:final box, :final start, :final from):
-          final r = from.shift(p - start);
-          // Kept whole inside the image.
-          final dx = r.left < 0
-              ? -r.left
-              : (r.right > _size.width ? _size.width - r.right : 0.0);
-          final dy = r.top < 0
-              ? -r.top
-              : (r.bottom > _size.height ? _size.height - r.bottom : 0.0);
-          box.rect = r.shift(Offset(dx, dy));
+          final shifted = from.shift(p - start);
+          final probe = EditBox(
+            rect: shifted,
+            angle: box.angle,
+            className: box.className,
+            selected: box.selected,
+            source: box.source,
+          ).boundingRect;
+          // Keep whole inside the image; if wider/taller than the image, keep centre inside.
+          final double dx;
+          if (probe.width >= _size.width) {
+            dx = shifted.center.dx.clamp(0.0, _size.width) - shifted.center.dx;
+          } else if (probe.left < 0) {
+            dx = -probe.left;
+          } else if (probe.right > _size.width) {
+            dx = _size.width - probe.right;
+          } else {
+            dx = 0.0;
+          }
+          final double dy;
+          if (probe.height >= _size.height) {
+            dy = shifted.center.dy.clamp(0.0, _size.height) - shifted.center.dy;
+          } else if (probe.top < 0) {
+            dy = -probe.top;
+          } else if (probe.bottom > _size.height) {
+            dy = _size.height - probe.bottom;
+          } else {
+            dy = 0.0;
+          }
+          box.rect = shifted.shift(Offset(dx, dy));
         case _Resize(:final box, :final anchor):
-          box.rect = _clamp(Rect.fromPoints(anchor, p));
+          if (!box.isRotated) {
+            box.rect = _clamp(Rect.fromPoints(anchor, p));
+          } else {
+            final q = Offset(
+              p.dx.clamp(0.0, _size.width),
+              p.dy.clamp(0.0, _size.height),
+            );
+            final d = q - anchor;
+            final cos = math.cos(box.angle);
+            final sin = math.sin(box.angle);
+            final maxDim = math.max(_size.width, _size.height);
+            final rawU = d.dx * cos + d.dy * sin;
+            final rawV = -d.dx * sin + d.dy * cos;
+            final su = rawU < 0 ? -1.0 : 1.0;
+            final sv = rawV < 0 ? -1.0 : 1.0;
+            final du = rawU.abs().clamp(4.0, maxDim);
+            final dv = rawV.abs().clamp(4.0, maxDim);
+            // Reconstruct centre directly from anchor + signed local vector so
+            // the fixed opposite corner never drifts when clamped.
+            final signedU = su * du;
+            final signedV = sv * dv;
+            final center = anchor +
+                Offset(
+                  (signedU * cos - signedV * sin) * 0.5,
+                  (signedU * sin + signedV * cos) * 0.5,
+                );
+            box.rect = Rect.fromCenter(center: center, width: du, height: dv);
+          }
+        case _Rotate(:final box):
+          final c = box.rect.center;
+          final raw = math.atan2(p.dy - c.dy, p.dx - c.dx) + math.pi / 2;
+          final ang = canonicalizeAngle(raw);
+          box.angle = ang.abs() < _snapRad ? 0 : ang;
         case _Draw():
           g.rect = _clamp(Rect.fromPoints(g.start, p));
       }
@@ -446,6 +508,7 @@ class _BoxEditorState extends State<BoxEditor> {
       _shot.boxes.add(
         EditBox(
           rect: low.rect,
+          angle: low.angle,
           className: low.className,
           score: low.score,
           selected: true,
@@ -474,16 +537,14 @@ class _BoxEditorState extends State<BoxEditor> {
   }
 
   /// A box of the shot already covers most of [line].
-  bool _covered(Rect line) => _shot.boxes.any((b) {
-    final i = b.rect.intersect(line);
-    return i.width > 0 && i.height > 0 && _area(i) > 0.6 * _area(line);
-  });
+  bool _covered(EditBox line) =>
+      _shot.boxes.any((b) => line.shareInside(b) > 0.6);
 
   void _longPress(LongPressStartDetails d) {
     final b = _hit(d.localPosition);
     if (b == null) return;
     _s.active = b;
-    final onScreen = MatrixUtils.transformRect(_view.value, b.rect);
+    final onScreen = MatrixUtils.transformRect(_view.value, b.boundingRect);
     widget.onLongPress?.call(b, onScreen);
   }
 
@@ -593,6 +654,21 @@ class _BoxPainter extends CustomPainter {
   final Color accent;
   final String Function(double) score;
 
+  static void _withRotation(Canvas canvas, EditBox b, VoidCallback draw) {
+    if (!b.isRotated) {
+      draw();
+      return;
+    }
+    final c = b.rect.center;
+    canvas
+      ..save()
+      ..translate(c.dx, c.dy)
+      ..rotate(b.angle)
+      ..translate(-c.dx, -c.dy);
+    draw();
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     // Constant on-screen widths whatever the zoom.
@@ -609,27 +685,68 @@ class _BoxPainter extends CustomPainter {
     // dashed suggestion.
     for (final b in boxes) {
       final c = classColor(b.className);
-      if (b.selected) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(b.rect.inflate(px), Radius.circular(3 * px)),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5 * px
-            ..color = c,
-        );
-      } else {
-        drawDashedRect(canvas, b.rect, c, px, 1.5);
-      }
+      _withRotation(canvas, b, () {
+        if (b.selected) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(b.rect.inflate(px), Radius.circular(3 * px)),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5 * px
+              ..color = c,
+          );
+        } else {
+          drawDashedRect(canvas, b.rect, c, px, 1.5);
+        }
+      });
     }
     if (active case final a?) {
       final c = classColor(a.className);
-      canvas.drawRect(
-        a.rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2 * px
-          ..color = c,
-      );
+      _withRotation(canvas, a, () {
+        canvas.drawRect(
+          a.rect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2 * px
+            ..color = c,
+        );
+        // Rotation stem + circular knob above top-centre edge.
+        final topMid = a.rect.topCenter;
+        final knob = topMid - Offset(0, _BoxEditorState._rotateStem * px);
+        canvas
+          ..drawLine(
+            topMid,
+            knob,
+            Paint()
+              ..strokeWidth = 1.5 * px
+              ..color = c,
+          )
+          ..drawCircle(knob, 6 * px, Paint()..color = Colors.white)
+          ..drawCircle(
+            knob,
+            6 * px,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2 * px
+              ..color = c,
+          );
+        for (final h in [
+          a.rect.topLeft,
+          a.rect.topRight,
+          a.rect.bottomLeft,
+          a.rect.bottomRight,
+        ]) {
+          canvas
+            ..drawCircle(h, 6 * px, Paint()..color = Colors.white)
+            ..drawCircle(
+              h,
+              6 * px,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2 * px
+                ..color = c,
+            );
+        }
+      });
       final tp = TextPainter(
         text: TextSpan(
           text: [
@@ -644,9 +761,10 @@ class _BoxPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
+      final bounds = a.boundingRect;
       final chip = Rect.fromLTWH(
-        a.rect.left,
-        a.rect.top - tp.height - 4 * px,
+        bounds.left,
+        bounds.top - tp.height - 4 * px,
         tp.width + 10 * px,
         tp.height + 2 * px,
       );
@@ -655,32 +773,17 @@ class _BoxPainter extends CustomPainter {
         Paint()..color = c,
       );
       tp.paint(canvas, chip.topLeft + Offset(5 * px, px));
-      for (final h in [
-        a.rect.topLeft,
-        a.rect.topRight,
-        a.rect.bottomLeft,
-        a.rect.bottomRight,
-      ]) {
-        canvas
-          ..drawCircle(h, 6 * px, Paint()..color = Colors.white)
-          ..drawCircle(
-            h,
-            6 * px,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2 * px
-              ..color = c,
-          );
-      }
     }
     if (mergeFrom case final m?) {
-      canvas.drawRect(
-        m.rect.inflate(3 * px),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3 * px
-          ..color = accent,
-      );
+      _withRotation(canvas, m, () {
+        canvas.drawRect(
+          m.rect.inflate(3 * px),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3 * px
+            ..color = accent,
+        );
+      });
     }
     if (drawing case final d?) drawDashedRect(canvas, d, accent, px, 2);
   }

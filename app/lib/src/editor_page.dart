@@ -507,12 +507,7 @@ class _EditorPageState extends State<EditorPage> {
     if (s == null) return;
     final src = s.shot;
     await _run(_l.findingSimilar, () async {
-      final rect = PixelRect(
-        left: f.rect.left,
-        top: f.rect.top,
-        right: f.rect.right,
-        bottom: f.rect.bottom,
-      );
+      final rect = f.toPixelRect();
       var found = 0, added = 0;
       for (final shot in s.shots) {
         final hits = await findSimilarRegions(
@@ -754,15 +749,7 @@ class _EditorPageState extends State<EditorPage> {
     final model = _model;
     if (s == null || model == null) return false;
     final chosen = shot.boxes.where((b) => b.selected).toList();
-    final rects = [
-      for (final b in chosen)
-        PixelRect(
-          left: b.rect.left,
-          top: b.rect.top,
-          right: b.rect.right,
-          bottom: b.rect.bottom,
-        ),
-    ];
+    final rects = [for (final b in chosen) b.toPixelRect()];
     final maxSide = _settings.exportMaxSide;
     ExportOutcome? r;
     await _run(
@@ -802,7 +789,7 @@ class _EditorPageState extends State<EditorPage> {
         for (final r in res.surviving) {
           final b = EditBox.fromRegion(r, source: BoxSource.exportCheck);
           final same = shot.boxes
-              .where((x) => !x.selected && iou(x.rect, b.rect) > .5)
+              .where((x) => !x.selected && x.obbIou(b) > .5)
               .toList();
           if (same.isEmpty) {
             shot.boxes.add(b..selected = add);
@@ -834,16 +821,12 @@ class _EditorPageState extends State<EditorPage> {
     final areas = <CheckArea>[
       for (final r in res.surviving)
         () {
-          final rect = Rect.fromLTRB(
-            r.rect.left,
-            r.rect.top,
-            r.rect.right,
-            r.rect.bottom,
-          );
+          final surv = EditBox.fromRegion(r, source: BoxSource.exportCheck);
           return (
-            rect: rect,
+            rect: surv.rect,
+            angle: surv.angle,
             className: r.className,
-            reason: chosen.any((b) => b.rect.overlaps(rect))
+            reason: chosen.any((b) => b.overlapsBox(surv))
                 ? CheckReason.boxTooSmall
                 : CheckReason.notSelected,
           );
@@ -851,6 +834,7 @@ class _EditorPageState extends State<EditorPage> {
       for (final i in res.correlated)
         (
           rect: chosen[i].rect,
+          angle: chosen[i].angle,
           className: chosen[i].className,
           reason: CheckReason.fillShowsThrough,
         ),

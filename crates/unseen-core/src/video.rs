@@ -13,6 +13,7 @@ use serde::Serialize;
 use trackforge::trackers::byte_track::{ByteTrack, ByteTrackParams};
 
 use crate::detect::{Detection, Selection};
+use crate::obb::Obb;
 use crate::propagate::{FindOptions, find_similar};
 
 #[derive(Debug, Clone)]
@@ -73,9 +74,17 @@ impl Keyframes {
 #[derive(Debug, Clone, Serialize)]
 pub struct Observation {
     pub frame: usize,
-    /// xyxy in frame pixels.
+    /// Unrotated xyxy in frame pixels; rotated by `angle` around its centre.
     pub bbox: [f32; 4],
+    #[serde(default)]
+    pub angle: f32,
     pub score: f32,
+}
+
+impl Observation {
+    pub fn obb(&self) -> Obb {
+        Obb::new(self.bbox, self.angle)
+    }
 }
 
 /// One object across the video.
@@ -139,7 +148,7 @@ impl Tracker {
         let input = dets
             .iter()
             .map(|(d, _)| {
-                let [x0, y0, x1, y1] = d.bbox;
+                let [x0, y0, x1, y1] = d.obb().aabb();
                 ([x0, y0, x1 - x0, y1 - y0], d.score, d.class_id as i64)
             })
             .collect();
@@ -158,6 +167,7 @@ impl Tracker {
                 Observation {
                     frame,
                     bbox: d.bbox,
+                    angle: d.angle,
                     score: d.score,
                 },
                 d.class,
@@ -213,10 +223,6 @@ impl Tracker {
     }
 }
 
-fn lerp(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
-}
-
 impl Timeline {
     /// First keyframe after `frame`, or the end of the video.
     fn next_keyframe(&self, frame: usize) -> usize {
@@ -229,16 +235,16 @@ impl Timeline {
     /// An observation holds until the next keyframe. Past that, inside a gap
     /// where the detector missed the tracked object, the box moves linearly
     /// to the next observation.
-    pub fn box_at(&self, track: &Track, frame: usize) -> Option<[f32; 4]> {
+    pub fn box_at(&self, track: &Track, frame: usize) -> Option<Obb> {
         let obs = &track.observations;
         let i = obs.partition_point(|o| o.frame <= frame).checked_sub(1)?;
         let a = &obs[i];
         if frame < self.next_keyframe(a.frame) {
-            return Some(a.bbox);
+            return Some(a.obb());
         }
         let b = obs.get(i + 1)?;
         let t = (frame - a.frame) as f32 / (b.frame - a.frame) as f32;
-        Some(lerp(a.bbox, b.bbox, t))
+        Some(a.obb().lerp(&b.obb(), t))
     }
 
     /// Adds a track for a region the user marked in `frame`, followed
@@ -248,10 +254,11 @@ impl Timeline {
     pub fn add_manual<E>(
         &mut self,
         frame: usize,
-        bbox: [f32; 4],
+        region: impl Into<Obb>,
         class: &str,
         mut keyframe: impl FnMut(usize) -> Result<RgbImage, E>,
     ) -> Result<usize, E> {
+        let region: Obb = region.into();
         // Keyframe JPEGs and re-rendered text score a little below exact copies.
         let opts = FindOptions {
             min_score: 0.85,
@@ -260,12 +267,15 @@ impl Timeline {
         let i0 = self.keyframes.partition_point(|&k| k <= frame).saturating_sub(1);
         let mut observations = vec![Observation {
             frame: self.keyframes.get(i0).copied().unwrap_or(0),
-            bbox,
+            bbox: region.bbox,
+            angle: region.angle,
             score: 1.0,
         }];
         let start = keyframe(observations[0].frame)?;
+        let (orig_cx, orig_cy) = region.center();
+        let (orig_w, orig_h) = region.size();
         for dir in [1isize, -1] {
-            let (mut img, mut b) = (start.clone(), bbox);
+            let (mut img, mut b) = (start.clone(), region.aabb());
             let mut i = i0 as isize + dir;
             while let Some(&k) = usize::try_from(i).ok().and_then(|i| self.keyframes.get(i)) {
                 let next = keyframe(k)?;
@@ -280,9 +290,22 @@ impl Timeline {
                 }) else {
                     break;
                 };
+                let (mcx, mcy) = centre(&m.bbox);
+                let matched_obb = if region.is_axis_aligned() {
+                    Obb::from_xyxy(m.bbox)
+                } else {
+                    Obb::from_cxcywha(
+                        orig_cx + (mcx - centre(&region.aabb()).0),
+                        orig_cy + (mcy - centre(&region.aabb()).1),
+                        orig_w,
+                        orig_h,
+                        region.angle,
+                    )
+                };
                 observations.push(Observation {
                     frame: k,
-                    bbox: m.bbox,
+                    bbox: matched_obb.bbox,
+                    angle: matched_obb.angle,
                     score: m.score,
                 });
                 (img, b) = (next, m.bbox);
@@ -301,7 +324,7 @@ impl Timeline {
     }
 
     /// Boxes in `frame` of the tracks `keep` accepts.
-    pub fn boxes_at(&self, frame: usize, keep: impl Fn(&Track) -> bool) -> Vec<[f32; 4]> {
+    pub fn boxes_at(&self, frame: usize, keep: impl Fn(&Track) -> bool) -> Vec<Obb> {
         self.tracks
             .iter()
             .filter(|t| keep(t))
@@ -323,6 +346,7 @@ mod tests {
                 class_id: 2,
                 score,
                 bbox,
+                angle: 0.0,
             },
             if score >= 0.5 {
                 Selection::Selected
@@ -363,17 +387,20 @@ mod tests {
         let main = &tl.tracks[0];
         assert_eq!(main.observations.len(), 3);
         assert_eq!(main.selection, Selection::Selected);
-        assert_eq!(tl.box_at(main, 5), Some(b(10.0)));
-        assert_eq!(tl.box_at(main, 15), Some(b(12.0)));
+        assert_eq!(tl.box_at(main, 5), Some(Obb::from_xyxy(b(10.0))));
+        assert_eq!(tl.box_at(main, 15), Some(Obb::from_xyxy(b(12.0))));
         // Missed at keyframe 20: interpolated between frames 10 and 30.
-        assert_eq!(tl.box_at(main, 20), Some(b(14.0)));
-        assert_eq!(tl.box_at(main, 39), Some(b(16.0)));
+        assert_eq!(tl.box_at(main, 20), Some(Obb::from_xyxy(b(14.0))));
+        assert_eq!(tl.box_at(main, 39), Some(Obb::from_xyxy(b(16.0))));
         // The weak detection stays, as a single-observation track.
         let weak = &tl.tracks[1];
         assert_eq!(weak.selection, Selection::Review);
         assert_eq!(tl.box_at(weak, 29), None);
-        assert_eq!(tl.box_at(weak, 35), Some([0.0, 0.0, 5.0, 5.0]));
-        assert_eq!(tl.boxes_at(35, |t| t.selection == Selection::Selected), vec![b(16.0)]);
+        assert_eq!(tl.box_at(weak, 35), Some(Obb::from_xyxy([0.0, 0.0, 5.0, 5.0])));
+        assert_eq!(
+            tl.boxes_at(35, |t| t.selection == Selection::Selected),
+            vec![Obb::from_xyxy(b(16.0))]
+        );
     }
 
     #[test]
@@ -408,7 +435,7 @@ mod tests {
             "{:?}",
             t.observations[2]
         );
-        assert_eq!(tl.box_at(t, 29).map(|b| b[1].round()), Some(90.0));
+        assert_eq!(tl.box_at(t, 29).map(|b| b.bbox[1].round()), Some(90.0));
         assert_eq!(tl.box_at(t, 30), None);
     }
 

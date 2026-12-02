@@ -364,7 +364,12 @@ Future<ExportTarget?> showExportSheet(
 enum CheckReason { notSelected, boxTooSmall, fillShowsThrough }
 
 /// An area the export check found readable in the output.
-typedef CheckArea = ({Rect rect, String className, CheckReason reason});
+typedef CheckArea = ({
+  Rect rect,
+  double angle,
+  String className,
+  CheckReason reason,
+});
 
 /// What the user does about readable areas.
 enum CheckAction { add, show, force }
@@ -465,8 +470,15 @@ class _CropPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final r = area.rect;
+    final bounds = EditBox(
+      rect: r,
+      angle: area.angle,
+      className: area.className,
+      selected: false,
+      source: BoxSource.exportCheck,
+    ).boundingRect;
     // The area with a margin, widened to the card's aspect ratio.
-    var src = r.inflate(math.max(6, r.shortestSide * .3));
+    var src = bounds.inflate(math.max(6, bounds.shortestSide * .3));
     final aspect = size.width / size.height;
     src = src.width / src.height < aspect
         ? Rect.fromCenter(
@@ -499,13 +511,30 @@ class _CropPainter extends CustomPainter {
         Paint()..filterQuality = FilterQuality.none,
       );
     }
-    drawDashedRect(
-      canvas,
-      r.inflate(2 / k),
-      classColor(area.className),
-      1 / k,
-      1.5,
-    );
+    if (area.angle.abs() >= 1e-4) {
+      final c = r.center;
+      canvas
+        ..save()
+        ..translate(c.dx, c.dy)
+        ..rotate(area.angle)
+        ..translate(-c.dx, -c.dy);
+      drawDashedRect(
+        canvas,
+        r.inflate(2 / k),
+        classColor(area.className),
+        1 / k,
+        1.5,
+      );
+      canvas.restore();
+    } else {
+      drawDashedRect(
+        canvas,
+        r.inflate(2 / k),
+        classColor(area.className),
+        1 / k,
+        1.5,
+      );
+    }
   }
 
   @override
