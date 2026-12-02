@@ -533,3 +533,15 @@ test('Feedback UI supports all 17 ServerBox locales without English placeholders
     assert.equal('unchecked_candidates' in stripped.data, false);
   }
 });
+
+test('Feedback UI resets receipt state on subsequent hashchange and pageshow handoffs', async () => {
+  const { env } = makeEnv();
+  const res = await worker.fetch(new Request('https://fb.test/feedback'), env);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /window\.addEventListener\('hashchange'/);
+  assert.match(html, /window\.addEventListener\('pageshow'/);
+  assert.match(html, /function resetDraftState\(\)/);
+  assert.match(html, /document\.getElementById\('receiptCard'\)\.classList\.add\('hidden'\)/);
+  assert.match(html, /document\.getElementById\('fbForm'\)\.classList\.remove\('hidden'\)/);
+});

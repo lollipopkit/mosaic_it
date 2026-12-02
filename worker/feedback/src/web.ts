@@ -599,7 +599,9 @@ function loadBlobAsImage(blob) {
 }
 
 async function setImageBlob(blob, fromInlineHandoff) {
+  const seq = handoffSeq;
   const img = await loadBlobAsImage(blob);
+  if (seq !== handoffSeq) return false;
   state.imgEl = img;
   state.imgBlob = blob;
   state.imgMime = blob.type || '';
@@ -611,6 +613,7 @@ async function setImageBlob(blob, fromInlineHandoff) {
        state.handoff.image && state.handoff.image.masked_regions.length > 0);
   state.imageDeferred = false;
   render();
+  return true;
 }
 
 function drawHandoffMasks(ctx, targetW, targetH) {
@@ -977,21 +980,64 @@ function switchToTextOnly() {
   render();
 }
 
+function resetDraftState() {
+  state.handoff = null;
+  state.uncheckedCandidates = [];
+  state.imgEl = null;
+  state.imgBlob = null;
+  state.imgMime = 'image/jpeg';
+  state.extraMasks = [];
+  state.dragStart = null;
+  state.dragCur = null;
+  state.imageDeferred = false;
+  state.applyHandoffMasks = false;
+  state.submitting = false;
+  state.tags.clear();
+  state.note = '';
+  document.getElementById('noteInput').value = '';
+  document.getElementById('receiptId').textContent = '';
+  document.getElementById('receiptCard').classList.add('hidden');
+  document.getElementById('fbForm').classList.remove('hidden');
+  const dropzone = document.getElementById('dropzone');
+  if (dropzone) dropzone.classList.remove('drag');
+  const preview = document.getElementById('preview');
+  if (preview) { preview.width = 0; preview.height = 0; }
+  setBannerKey('', '');
+}
+
+let handoffSeq = 0;
+
 async function initFromHash() {
   const rawHash = location.hash ? location.hash.slice(1) : '';
-  if (!rawHash) return;
+  if (!rawHash) return 'empty';
   try {
     history.replaceState(null, '', location.pathname + location.search);
   } catch (_) {}
   const params = new URLSearchParams(rawHash);
   const v = params.get('v');
   const d = params.get('d');
-  if (!d || (v !== '1' && v !== '1u')) return;
+  if (!d || (v !== '1' && v !== '1u')) return 'empty';
+  const seq = ++handoffSeq;
+  // Reset any previous submission receipt or stale draft before applying the new handoff.
+  resetDraftState();
+  render();
   try {
     const rawBytes = b64urlToBytes(d);
     const jsonStr = v === '1' ? await inflateRaw(rawBytes) : new TextDecoder('utf-8').decode(rawBytes);
+    if (seq !== handoffSeq) return 'superseded';
     const payload = sanitizeHandoff(JSON.parse(jsonStr));
     if (!payload) throw new Error('invalid payload');
+
+    const imgB64 = params.get('i');
+    let loadedImg = null;
+    let loadedBlob = null;
+    if (imgB64) {
+      const imgBytes = b64urlToBytes(imgB64);
+      loadedBlob = new Blob([imgBytes], { type: 'image/jpeg' });
+      loadedImg = await loadBlobAsImage(loadedBlob);
+      if (seq !== handoffSeq) return 'superseded';
+    }
+
     const { unchecked_candidates: rawCandidates, ...handoffBase } = payload;
     state.handoff = handoffBase;
     state.uncheckedCandidates = (rawCandidates || []).map(c => ({ ...c, confirmed: false }));
@@ -999,11 +1045,13 @@ async function initFromHash() {
     state.note = payload.note || '';
     document.getElementById('noteInput').value = state.note;
 
-    const imgB64 = params.get('i');
-    if (imgB64) {
-      const imgBytes = b64urlToBytes(imgB64);
-      const blob = new Blob([imgBytes], { type: 'image/jpeg' });
-      await setImageBlob(blob, true);
+    if (loadedImg && loadedBlob) {
+      state.imgEl = loadedImg;
+      state.imgBlob = loadedBlob;
+      state.imgMime = loadedBlob.type || 'image/jpeg';
+      state.extraMasks = [];
+      state.applyHandoffMasks = false;
+      state.imageDeferred = false;
       setBannerKey('ok', 'prefilled');
     } else if (params.get('m') === '1' || payload.privacy_mode !== 'text') {
       state.imageDeferred = true;
@@ -1011,17 +1059,37 @@ async function initFromHash() {
     } else {
       setBannerKey('ok', 'prefilled');
     }
+    try { window.scrollTo(0, 0); } catch (_) {}
+    return 'applied';
   } catch (_) {
+    if (seq !== handoffSeq) return 'superseded';
     setBannerKey('err', 'badHash');
+    return 'error';
+  }
+}
+
+async function applyHashHandoff() {
+  const status = await initFromHash();
+  if (status === 'superseded') return;
+  render();
+  if (isFormVisible()) {
+    if (state.turnstileFailed) {
+      remountTurnstile();
+    } else if (state.turnstileWidgetId !== null) {
+      if (status === 'applied' || status === 'error') resetTurnstile();
+    } else {
+      mountTurnstile();
+    }
   }
 }
 
 async function handleUserImage(blob) {
+  const seq = handoffSeq;
   try {
-    await setImageBlob(blob, false);
-    setBannerKey('', '');
+    const applied = await setImageBlob(blob, false);
+    if (applied && seq === handoffSeq) setBannerKey('', '');
   } catch (_) {
-    setBannerKey('err', 'badImg');
+    if (seq === handoffSeq) setBannerKey('err', 'badImg');
   }
 }
 
@@ -1158,19 +1226,8 @@ document.getElementById('btnUndoMask').onclick = () => { state.extraMasks.pop();
 document.getElementById('btnClearImg').onclick = switchToTextOnly;
 
 document.getElementById('btnNew').onclick = () => {
-  state.handoff = null;
-  state.uncheckedCandidates = [];
-  state.imgEl = null;
-  state.imgBlob = null;
-  state.extraMasks = [];
-  state.imageDeferred = false;
-  state.applyHandoffMasks = false;
-  state.tags.clear();
-  state.note = '';
-  document.getElementById('noteInput').value = '';
-  document.getElementById('receiptCard').classList.add('hidden');
-  document.getElementById('fbForm').classList.remove('hidden');
-  setBannerKey('', '');
+  handoffSeq++;
+  resetDraftState();
   render();
   mountTurnstile();
 };
@@ -1190,15 +1247,20 @@ document.getElementById('fbForm').addEventListener('submit', async e => {
     setBannerKey('err', state.turnstileFailed ? 'turnstileError' : 'needTurnstile', 'submit');
     return;
   }
+  const submitSeq = handoffSeq;
+  const turnstileToken = state.turnstileToken;
+  state.turnstileToken = '';
   state.submitting = true;
   setBannerKey('', '');
   render();
   try {
-    const authHeaders = TURNSTILE_SITE_KEY ? { 'X-Turnstile-Token': state.turnstileToken } : {};
+    const authHeaders = TURNSTILE_SITE_KEY ? { 'X-Turnstile-Token': turnstileToken } : {};
     let resp;
     if (state.imgEl) {
       const blob = await exportUploadBlob();
+      if (submitSeq !== handoffSeq) return;
       const upImg = await loadBlobAsImage(blob);
+      if (submitSeq !== handoffSeq) return;
       const payload = buildFinalPayload({ width: upImg.naturalWidth, height: upImg.naturalHeight });
       const form = new FormData();
       form.set('payload', JSON.stringify(payload));
@@ -1216,24 +1278,37 @@ document.getElementById('fbForm').addEventListener('submit', async e => {
     if (!resp.ok || !body.id) {
       throw new Error(body.error || ('HTTP ' + resp.status));
     }
+    if (submitSeq !== handoffSeq) return;
     unmountTurnstile();
     document.getElementById('receiptId').textContent = body.id;
     document.getElementById('fbForm').classList.add('hidden');
     document.getElementById('receiptCard').classList.remove('hidden');
     setBannerKey('', '');
   } catch (err) {
+    if (submitSeq !== handoffSeq) return;
     resetTurnstile();
     setBannerText('err', String(err && err.message ? err.message : err), 'submit');
   } finally {
-    state.submitting = false;
-    render();
+    if (submitSeq === handoffSeq) {
+      state.submitting = false;
+      render();
+    }
   }
 });
 
-initFromHash().finally(() => {
-  render();
-  mountTurnstile();
+window.addEventListener('hashchange', () => {
+  applyHashHandoff();
 });
+
+window.addEventListener('pageshow', e => {
+  if (location.hash) {
+    applyHashHandoff();
+  } else if (e.persisted && isFormVisible()) {
+    remountTurnstile();
+  }
+});
+
+applyHashHandoff();
 </script>
 ${turnstileScript}
 </body>
