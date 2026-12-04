@@ -27,6 +27,21 @@ pub const TILE_OVERLAP: usize = if TILE_OVERLAP_X >= TILE_OVERLAP_Y {
 };
 /// Largest side a dynamic graph runs on at once so memory stays bounded.
 pub const DYNAMIC_TILE: usize = 1280;
+/// Maximum aspect ratio for adding a global overview pass on 2D-tiled
+/// [`Resolution::Pt2`] inputs (covers 4:3, 3:2, 16:10, 16:9, cropped photos
+/// and desktop screens while skipping tall scrolling screenshots and panoramas).
+const OVERVIEW_MAX_ASPECT: f64 = 2.2;
+/// Minimum shorter box side (in overview-tile pixels) kept from the overview
+/// pass: smaller regions stay sharp in the 1:1 fine tiles, while large objects
+/// (cropped physical documents, wide MRZs, large avatars/QRs) are recovered
+/// without adding blurry tiny-text duplicates on desktop screenshots.
+const OVERVIEW_MIN_SIDE: f32 = 20.0;
+/// Ultra-wide lines (such as a 44-char passport MRZ in a 2-page vertical
+/// photo) may sit just under [`OVERVIEW_MIN_SIDE`] in height while exceeding a
+/// single fine tile in width; keep them when their long side reaches this
+/// threshold in overview pixels and their short side is still legible.
+const OVERVIEW_LONG_SIDE: f32 = 384.0;
+const OVERVIEW_LONG_MIN_SIDE: f32 = 12.0;
 
 /// Starts of the tiles covering a `len`-long axis with `tile`-long tiles and
 /// `overlap` pixels of overlap, each with the range it owns: a detection is
@@ -111,6 +126,9 @@ pub struct Candidates {
     camera_photo: bool,
     /// Per run of the graph: (class, score, Obb in graph-input pixels).
     runs: Vec<Vec<(usize, f32, Obb)>>,
+    /// Global overview pass candidates in graph-input pixels, when the input
+    /// spans a 2D tile grid under [`Resolution::Pt2`].
+    overview: Option<Vec<(usize, f32, Obb)>>,
     /// (score, xyxy in original pixels) from the face detector, if any.
     faces: Vec<(f32, [f32; 4])>,
 }
@@ -340,6 +358,7 @@ impl Detector {
                 min_score: prev.min_score,
                 camera_photo: prev.camera_photo,
                 runs: prev.runs.clone(),
+                overview: prev.overview.clone(),
                 faces: prev.faces.clone(),
             });
         }
@@ -348,24 +367,37 @@ impl Detector {
         } else {
             Cow::Borrowed(out)
         };
-        let (runs, faces) = match &mut self.faces {
+        let ov_spec = plan
+            .first()
+            .and_then(|t| overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s)));
+        let (runs, overview, faces) = match &mut self.faces {
             Some(face_det) => {
                 let backend = self.backend.as_mut();
                 let meta = &self.meta;
                 std::thread::scope(|s| {
                     let fh = s.spawn(|| face_det.detect(out, prev.min_score));
-                    let mut runs = Vec::with_capacity(prev.runs.len());
-                    for ((t, old), is_dirty) in plan.iter().zip(&prev.runs).zip(&dirty) {
-                        if *is_dirty {
-                            runs.push(run_tile(backend, meta, &input, t, prev.min_score)?);
-                        } else {
-                            runs.push(old.clone());
+                    let runs = plan
+                        .iter()
+                        .zip(&prev.runs)
+                        .zip(&dirty)
+                        .map(|((t, old), is_dirty)| {
+                            if *is_dirty {
+                                run_tile(backend, meta, &input, t, prev.min_score)
+                            } else {
+                                Ok(old.clone())
+                            }
+                        })
+                        .collect::<Result<Vec<_>>>();
+                    let overview = match (&runs, ov_spec) {
+                        (Ok(_), Some((tw, th, (ow, oh)))) => {
+                            Some(run_overview(backend, meta, &input, tw, th, ow, oh, prev.min_score))
                         }
-                    }
+                        _ => None,
+                    };
                     let faces = fh
                         .join()
                         .map_err(|_| Error::Backend("face detector thread panicked".into()))??;
-                    Ok::<_, Error>((runs, faces))
+                    Ok::<_, Error>((runs?, overview.transpose()?, faces))
                 })?
             }
             None => {
@@ -377,7 +409,20 @@ impl Detector {
                         runs.push(old.clone());
                     }
                 }
-                (runs, Vec::new())
+                let overview = match ov_spec {
+                    Some((tw, th, (ow, oh))) => Some(run_overview(
+                        self.backend.as_mut(),
+                        &self.meta,
+                        &input,
+                        tw,
+                        th,
+                        ow,
+                        oh,
+                        prev.min_score,
+                    )?),
+                    None => None,
+                };
+                (runs, overview, Vec::new())
             }
         };
         Ok(Candidates {
@@ -389,6 +434,7 @@ impl Detector {
             min_score: prev.min_score,
             camera_photo: prev.camera_photo,
             runs,
+            overview,
             faces,
         })
     }
@@ -445,7 +491,10 @@ impl Detector {
     ) -> Result<Candidates> {
         let input = self.input(img, camera_photo);
         let plan = self.plan(input.width(), input.height());
-        let (runs, faces) = match &mut self.faces {
+        let ov_spec = plan
+            .first()
+            .and_then(|t| overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s)));
+        let (runs, overview, faces) = match &mut self.faces {
             Some(face_det) => {
                 // Main detector (GPU/ANE) and YuNet (CPU) use disjoint
                 // hardware; overlap them to hide face detection latency.
@@ -457,10 +506,16 @@ impl Detector {
                         .iter()
                         .map(|t| run_tile(backend, meta, &input, t, min_score))
                         .collect::<Result<Vec<_>>>();
+                    let overview = match (&runs, ov_spec) {
+                        (Ok(_), Some((tw, th, (ow, oh)))) => {
+                            Some(run_overview(backend, meta, &input, tw, th, ow, oh, min_score))
+                        }
+                        _ => None,
+                    };
                     let faces = fh
                         .join()
                         .map_err(|_| Error::Backend("face detector thread panicked".into()))??;
-                    Ok::<_, Error>((runs?, faces))
+                    Ok::<_, Error>((runs?, overview.transpose()?, faces))
                 })?
             }
             None => {
@@ -468,7 +523,20 @@ impl Detector {
                     .iter()
                     .map(|t| run_tile(self.backend.as_mut(), &self.meta, &input, t, min_score))
                     .collect::<Result<Vec<_>>>()?;
-                (runs, Vec::new())
+                let overview = match ov_spec {
+                    Some((tw, th, (ow, oh))) => Some(run_overview(
+                        self.backend.as_mut(),
+                        &self.meta,
+                        &input,
+                        tw,
+                        th,
+                        ow,
+                        oh,
+                        min_score,
+                    )?),
+                    None => None,
+                };
+                (runs, overview, Vec::new())
             }
         };
         let (w, h) = img.dimensions();
@@ -481,6 +549,7 @@ impl Detector {
             min_score,
             camera_photo,
             runs,
+            overview,
             faces,
         })
     }
@@ -505,6 +574,7 @@ impl Detector {
             .runs
             .iter()
             .flatten()
+            .chain(c.overview.iter().flatten())
             .filter(|&&(_, score, _)| score >= opts.min_score)
             .map(|&(k, score, b)| {
                 let scaled = b.scale(kx, ky);
@@ -614,6 +684,58 @@ fn run_tile(
     let mut raw = Vec::new();
     decode_tile(meta, &out, t, min_score, &mut raw)?;
     Ok(raw)
+}
+
+/// Overview dimensions `(ow, oh)` fitting inside `(tw, th)` when a
+/// [`Resolution::Pt2`] graph input spans a 2D tile grid at moderate aspect.
+fn overview_size(resolution: Resolution, w: u32, h: u32, tw: usize, th: usize) -> Option<(u32, u32)> {
+    if resolution != Resolution::Pt2 || tw == 0 || th == 0 || (w as usize) <= tw || (h as usize) <= th {
+        return None;
+    }
+    let (short, long) = (w.min(h) as f64, w.max(h) as f64);
+    if long > OVERVIEW_MAX_ASPECT * short {
+        return None;
+    }
+    let s = (tw as f64 / w as f64).min(th as f64 / h as f64);
+    let (ow, oh) = scaled_size(w, h, s);
+    Some((ow.min(tw as u32), oh.min(th as u32)))
+}
+
+/// Runs one downscaled global overview tile on the same `(tw, th)` graph shape
+/// and maps boxes above [`OVERVIEW_MIN_SIDE`] (or ultra-wide lines above
+/// [`OVERVIEW_LONG_SIDE`]) whose centres fall inside `(ow, oh)` back into
+/// `input` pixels.
+#[allow(clippy::too_many_arguments)]
+fn run_overview(
+    backend: &mut dyn Backend,
+    meta: &ModelMeta,
+    input: &RgbImage,
+    tw: usize,
+    th: usize,
+    ow: u32,
+    oh: u32,
+    min_score: f32,
+) -> Result<Vec<(usize, f32, Obb)>> {
+    let ov = resize(input, ow, oh);
+    let tile = Tile {
+        x: 0,
+        y: 0,
+        w: tw,
+        h: th,
+        own_x: (0.0, ow as f32),
+        own_y: (0.0, oh as f32),
+    };
+    let (kx, ky) = (input.width() as f32 / ow as f32, input.height() as f32 / oh as f32);
+    let raw = run_tile(backend, meta, &ov, &tile, min_score)?;
+    Ok(raw
+        .into_iter()
+        .filter(|(_, _, b)| {
+            let (bw, bh) = b.size();
+            let (short, long) = (bw.min(bh), bw.max(bh));
+            short >= OVERVIEW_MIN_SIDE || (long >= OVERVIEW_LONG_SIDE && short >= OVERVIEW_LONG_MIN_SIDE)
+        })
+        .map(|(k, score, b)| (k, score, b.scale(kx, ky)))
+        .collect())
 }
 
 /// Decodes one run's outputs (see [`RawOutput`]) into candidates in image
@@ -1307,5 +1429,133 @@ mod tests {
         let (_, next_screen) = det.detect_next(Some((&img, &next_photo)), &edited, &screenshot_opts).unwrap();
         assert!(!next_screen.camera_photo());
         assert_eq!(next_screen.input, (2268, 4032));
+        assert!(next_screen.overview.is_some());
+    }
+
+    #[test]
+    fn overview_pass_runs_on_2d_pt2_grids_filters_tiny_boxes_and_matches_redetect() {
+        assert_eq!(overview_size(Resolution::Pt2, 3111, 2227, 1280, 1280), Some((1280, 916)));
+        assert_eq!(overview_size(Resolution::Pt2, 2268, 4032, 1280, 1280), Some((720, 1280)));
+        assert_eq!(overview_size(Resolution::Pt2, 786, 1709, 896, 1280), None);
+        assert_eq!(overview_size(Resolution::Pt2, 1280, 864, 1280, 896), None);
+        assert_eq!(overview_size(Resolution::Pt2, 1440, 5000, 1280, 1280), None);
+        assert_eq!(overview_size(Resolution::Native, 3111, 2227, 1280, 1280), None);
+        assert_eq!(overview_size(Resolution::Pt2, 3111, 2227, 0, 1280), None);
+
+        // 2000x1600 Pt2 input tiles into 2x2 (1280x896) fine tiles + 1 overview run = 5 runs.
+        let (mut det, runs) = fake_at(None, Resolution::Pt2);
+        let opts = DetectOptions::default();
+        let src = page(2000, 1600);
+        let prev = det.candidates(&src, opts.min_score).unwrap();
+        assert_eq!(prev.runs.len(), 4);
+        assert!(prev.overview.is_some());
+        let full_runs = runs.swap(0, Ordering::Relaxed);
+        assert_eq!(full_runs, 5);
+
+        // Unchanged image reuses all 4 tiles and the overview (0 backend calls).
+        let same = det.redetect(&prev, &src, &src.clone()).unwrap();
+        assert_eq!(runs.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            key(&det.detections(&same, &opts).unwrap()),
+            key(&det.detections(&prev, &opts).unwrap())
+        );
+
+        // Localized edit in top-left corner reruns only tile 0 + overview (2 of 5 runs)
+        // and matches a full run bit-for-bit.
+        let mut edited = src.clone();
+        edited.put_pixel(10, 10, Rgb([250, 10, 10]));
+        let want = det.detect(&edited, &opts).unwrap();
+        runs.store(0, Ordering::Relaxed);
+        let c = det.redetect(&prev, &src, &edited).unwrap();
+        let reran = runs.load(Ordering::Relaxed);
+        assert_eq!(reran, 2, "expected 1 dirty tile + 1 overview run, got {reran}");
+        assert_eq!(key(&det.detections(&c, &opts).unwrap()), key(&want));
+
+        // `!same` fallback on 2D Pt2 also runs full tiles + overview cleanly.
+        runs.store(0, Ordering::Relaxed);
+        let fallback = det.redetect(&prev, &edited, &edited).unwrap();
+        assert_eq!(runs.load(Ordering::Relaxed), full_runs);
+        assert_eq!(key(&det.detections(&fallback, &opts).unwrap()), key(&want));
+
+        // Overview with `faces.is_some()` runs face detection in parallel and matches full run.
+        let (det_with_faces_base, face_backend_runs) = fake_at(None, Resolution::Pt2);
+        let mut det_with_faces = det_with_faces_base
+            .with_faces(FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default()))));
+        let f_prev = det_with_faces.candidates(&src, opts.min_score).unwrap();
+        let f_want = det_with_faces.detect(&edited, &opts).unwrap();
+        face_backend_runs.store(0, Ordering::Relaxed);
+        let f_redet = det_with_faces.redetect(&f_prev, &src, &edited).unwrap();
+        assert_eq!(face_backend_runs.load(Ordering::Relaxed), 2);
+        assert_eq!(key(&det_with_faces.detections(&f_redet, &opts).unwrap()), key(&f_want));
+
+        // Overview filters out tiny boxes (< OVERVIEW_MIN_SIDE) and boxes whose
+        // centres fall inside the zero-padded dead zone (mx >= ow), while keeping
+        // big boxes and ultra-wide thin lines (>= OVERVIEW_LONG_SIDE).
+        struct OverviewFilterBackend;
+        impl Backend for OverviewFilterBackend {
+            fn name(&self) -> String {
+                "overview_filter".into()
+            }
+            fn run(&mut self, input: ArrayView4<'_, f32>) -> Result<RawOutput> {
+                let (_, _, h, w) = input.dim();
+                let (oh, ow) = (h / 32, w / 32);
+                let mut scores = Array4::<f32>::zeros((1, 4, oh, ow));
+                let mut boxes = Array4::<f32>::zeros((1, 6, oh, ow));
+                // Detect overview run by right-side padding zeros (2000x1600 -> 1120x896 inside 1280x896).
+                if input[[0, 0, h - 1, w - 1]] == 0.0 && input[[0, 1, h - 1, w - 1]] == 0.0 {
+                    // Class 0: tiny 10x10 box at cell (2, 2) -> dropped (< 20).
+                    let tiny = (5.0f32 / 32.0).exp_m1().ln();
+                    scores[[0, 0, 2, 2]] = 0.95;
+                    for i in 0..4 {
+                        boxes[[0, i, 2, 2]] = tiny;
+                    }
+                    // Class 1: big rotated 64x64 box at cell (10, 10) -> kept.
+                    let big = 1.0f32.exp_m1().ln();
+                    scores[[0, 1, 10, 10]] = 0.95;
+                    for i in 0..4 {
+                        boxes[[0, i, 10, 10]] = big;
+                    }
+                    let theta = 0.30f32;
+                    boxes[[0, 4, 10, 10]] = (2.0 * theta).cos();
+                    boxes[[0, 5, 10, 10]] = (2.0 * theta).sin();
+                    // Class 2: padded dead-zone box at cell (10, 38) -> cx = 1232 >= ow (1120) -> dropped.
+                    scores[[0, 2, 10, 38]] = 0.95;
+                    for i in 0..4 {
+                        boxes[[0, i, 10, 38]] = big;
+                    }
+                    // Class 3: ultra-wide thin MRZ line 448x16 at cell (20, 15) -> kept via OVERVIEW_LONG_SIDE.
+                    let half_w = (224.0f32 / 32.0).exp_m1().ln();
+                    let half_h = (8.0f32 / 32.0).exp_m1().ln();
+                    scores[[0, 3, 20, 15]] = 0.95;
+                    boxes[[0, 0, 20, 15]] = half_w;
+                    boxes[[0, 2, 20, 15]] = half_w;
+                    boxes[[0, 1, 20, 15]] = half_h;
+                    boxes[[0, 3, 20, 15]] = half_h;
+                }
+                Ok(RawOutput {
+                    outputs: vec![scores.into_dyn(), boxes.into_dyn()],
+                })
+            }
+        }
+        let meta = ModelMeta {
+            classes: vec!["tiny".into(), "big".into(), "pad".into(), "mrz".into()],
+            strides: vec![32],
+            input_size: None,
+            shapes: crate::SHAPES.to_vec(),
+            resolution: Resolution::Pt2,
+            obb: true,
+            calibration: None,
+        };
+        let mut filter_det = Detector::new(meta, Box::new(OverviewFilterBackend));
+        let non_zero = RgbImage::from_pixel(2000, 1600, Rgb([200, 200, 200]));
+        let dets = filter_det.detect(&non_zero, &opts).unwrap();
+        let mut classes: Vec<&str> = dets.iter().map(|d| d.class.as_str()).collect();
+        classes.sort();
+        assert_eq!(classes, ["big", "mrz"]);
+        let big = dets.iter().find(|d| d.class == "big").unwrap();
+        // Mapped from overview (1120x896) back to (2000x1600): centre (336, 336) * (2000/1120, 1600/896) = (600, 600).
+        let (cx, cy) = big.obb().center();
+        assert!((cx - 600.0).abs() < 1e-1 && (cy - 600.0).abs() < 1e-1, "{cx},{cy}");
+        assert!((big.angle - 0.30).abs() < 1e-3, "angle={}", big.angle);
     }
 }
