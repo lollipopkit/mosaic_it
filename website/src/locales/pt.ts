@@ -32,7 +32,7 @@ export const pt: Copy = {
     title: 'Feito para ocultação rápida e verificável.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.0',
+        tag: 'MosaicIt 0.8.1',
         title: 'Detecção rápida e econômica em ANE / GPU',
         description:
           'Os pesos FP16 leves integrados rodam no Apple Neural Engine (ANE / NPU via CoreML) e na GPU móvel do Android (LiteRT) para inferência em milissegundos com baixo consumo de bateria: detectam 18 classes de dados pessoais e rostos YuNet sem OCR, dicionários ou regex.',

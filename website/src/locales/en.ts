@@ -32,7 +32,7 @@ export const en: Copy = {
     title: 'Built for fast, verifiable redaction.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.0',
+        tag: 'MosaicIt 0.8.1',
         title: 'Fast, Low-Power ANE / GPU Detection',
         description:
           'Bundled compact FP16 weights run on Apple Neural Engine (ANE / NPU via CoreML) and Android mobile GPU (LiteRT) for millisecond, battery-friendly inference—detecting 18 PII classes plus YuNet faces directly without OCR or dictionary/regex matching.',

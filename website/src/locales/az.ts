@@ -32,7 +32,7 @@ export const az: Copy = {
     title: 'Sürətli və yoxlanıla bilən gizlətmə üçün yaradılıb.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.0',
+        tag: 'MosaicIt 0.8.1',
         title: 'ANE / GPU-da Sürətli və Enerjiyə Qənaətli Aşkarlama',
         description:
           'Daxili yüngül FP16 çəkiləri Apple Neural Engine (CoreML ilə ANE / NPU) və Android mobil GPU (LiteRT) üzərində işləyərək az enerji sərfiyyatı ilə millisaniyəlik sürət verir — OCR və ya lüğət/regex uyğunlaşdırması olmadan 18 şəxsi məlumat sinfini və YuNet üzlərini birbaşa aşkar edir.',

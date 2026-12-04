@@ -32,7 +32,7 @@ export const ja: Copy = {
     title: '高速で検証可能なローカル遮蔽。',
     cards: [
       {
-        tag: 'MosaicIt 0.8.0',
+        tag: 'MosaicIt 0.8.1',
         title: 'ANE / GPU 対応の省電力・高速検出',
         description:
           '同梱の軽量 FP16 モデルを Apple Neural Engine（ANE / NPU・CoreML）と Android モバイル GPU（LiteRT）で実行し、省電力かつミリ秒単位で推論。OCR や辞書・正規表現マッチングに頼らず 18 クラスの PII と YuNet の顔領域を直接検出します。',

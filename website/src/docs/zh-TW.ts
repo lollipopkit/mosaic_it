@@ -117,7 +117,7 @@ export const docsZhTW: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'MosaicIt 內建輕量 FP16 視覺神經網路偵測器（MosaicIt 0.8.0），直接從影像像素定位敏感區域，無需 OCR，也不依賴傳統詞庫或正規表示式比對。',
+          text: 'MosaicIt 內建輕量 FP16 視覺神經網路偵測器（MosaicIt 0.8.1），直接從影像像素定位敏感區域，無需 OCR，也不依賴傳統詞庫或正規表示式比對。',
         },
         { kind: 'h3', text: '端側硬體加速與省電表現' },
         {
@@ -132,7 +132,7 @@ export const docsZhTW: DocsBundle = {
         { kind: 'h3', text: '支援偵測的 19 類目標' },
         {
           kind: 'p',
-          text: 'MosaicIt 0.8.0 涵蓋 18 類截圖與文件隱私目標，並內建 YuNet 進行人臉偵測：',
+          text: 'MosaicIt 0.8.1 涵蓋 18 類截圖與文件隱私目標，並內建 YuNet 進行人臉偵測：',
         },
         {
           kind: 'code',

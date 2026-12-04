@@ -24,7 +24,7 @@ English | [简体中文](README_zh.md)
 
 MosaicIt detects private information directly in screenshots and photos on device — using a compact neural vision detector accelerated on Apple Neural Engine (ANE / NPU via CoreML) and Android mobile GPU (LiteRT) for millisecond, low-power inference, without OCR or traditional dictionary/regex matching — and lets you inspect, adjust, and redact regions before exporting.
 
-The app ships with bundled `MosaicIt 0.8.0` weights and contains no networking code or network permissions. Images never leave your device.
+The app ships with bundled `MosaicIt 0.8.1` weights and contains no networking code or network permissions. Images never leave your device.
 
 ## Download
 
@@ -43,7 +43,7 @@ Every GitHub Release includes `BLAKE3SUMS` and `SHA256SUMS` for verification. In
 
 **Fast, Low-Power ANE / GPU Neural Detection**
 
-- Bundled compact FP16 `MosaicIt 0.8.0` runs on **Apple Neural Engine (ANE / NPU via CoreML)** on macOS and iOS, on **mobile GPU (with XNNPACK CPU fallback via LiteRT)** on Android, and on **ONNX Runtime** on Linux and Windows — delivering millisecond, battery-friendly inference.
+- Bundled compact FP16 `MosaicIt 0.8.1` runs on **Apple Neural Engine (ANE / NPU via CoreML)** on macOS and iOS, on **mobile GPU (with XNNPACK CPU fallback via LiteRT)** on Android, and on **ONNX Runtime** on Linux and Windows — delivering millisecond, battery-friendly inference.
 - Detects **18 PII classes** across UI screenshots directly from pixels — without OCR or traditional dictionary/regex keyword matching — paired with YuNet for **face** detection (19 classes total):
   `person_name`, `address`, `phone`, `email`, `id_number`, `bank_card`, `plate`, `account_id`, `avatar`, `qr`, `barcode`, `finance`, `organization`, `device_id`, `secret`, `person`, `health`, `personal_info`, `face`.
 - Local adaptive threshold preference learns from your keep/uncheck choices on device; custom `.onnx` / `.tflite` models can also be imported in Settings.
@@ -114,7 +114,7 @@ cargo build --release -p mosaic_it --features coreml   # macOS CoreML / ANE
 
 ### Flutter App
 
-Platform builds on macOS, iOS, Android, and Linux automatically stage and BLAKE3-verify the pinned `0.8.0` weights via `app/tool/bundle-model.sh` (using `MOSAIC_IT_MODEL_DIR` if set, otherwise caching from `models/manifest.toml`). On Windows, run `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models` in Git Bash after building.
+Platform builds on macOS, iOS, Android, and Linux automatically stage and BLAKE3-verify the pinned `0.8.1` weights via `app/tool/bundle-model.sh` (using `MOSAIC_IT_MODEL_DIR` if set, otherwise caching from `models/manifest.toml`). On Windows, run `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models` in Git Bash after building.
 
 ```sh
 cd app
