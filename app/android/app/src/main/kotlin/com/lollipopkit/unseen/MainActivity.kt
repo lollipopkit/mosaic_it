@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -363,10 +364,19 @@ class MainActivity : FlutterActivity() {
                 } ?: return null
                 return target.absolutePath
             }
+            // Prefer a seekable FileDescriptor (Android 10+ HEIF EXIF parser requires seeking),
+            // falling back to InputStream for virtual content providers.
+            val (cameraMake, cameraModel) = runCatching {
+                contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    readCameraExif(ExifInterface(pfd.fileDescriptor))
+                }
+            }.getOrNull() ?: runCatching {
+                contentResolver.openInputStream(uri)?.use { readCameraExif(ExifInterface(it)) }
+            }.getOrNull() ?: (null to null)
             val bitmap = decodeBitmap(uri) ?: return null
             val target = File(dir, uniqueFileName(stem, "jpg"))
             dst = target
-            writeUprightJpeg(bitmap, target) ?: return null
+            writeUprightJpeg(bitmap, target, cameraMake, cameraModel) ?: return null
             target.absolutePath
         } catch (_: Throwable) {
             dst?.delete()
@@ -405,7 +415,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun writeUprightJpeg(bitmap: Bitmap, target: File): File? {
+    private fun readCameraExif(exif: ExifInterface): Pair<String?, String?> {
+        val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.takeIf { it.isNotEmpty() }
+        val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.takeIf { it.isNotEmpty() }
+        return make to model
+    }
+
+    private fun writeUprightJpeg(
+        bitmap: Bitmap,
+        target: File,
+        cameraMake: String? = null,
+        cameraModel: String? = null,
+    ): File? {
         var toCompress = bitmap
         var flat: Bitmap? = null
         try {
@@ -422,6 +443,16 @@ class MainActivity : FlutterActivity() {
                 if (!toCompress.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
                     target.delete()
                     return null
+                }
+            }
+            if (cameraMake != null || cameraModel != null) {
+                // Preserve only non-identifying camera Make/Model (never GPS/personal EXIF)
+                // so downstream `is_camera_photo` identifies transcoded HEIC camera photos.
+                runCatching {
+                    val exif = ExifInterface(target)
+                    cameraMake?.let { exif.setAttribute(ExifInterface.TAG_MAKE, it) }
+                    cameraModel?.let { exif.setAttribute(ExifInterface.TAG_MODEL, it) }
+                    exif.saveAttributes()
                 }
             }
             return target
@@ -541,9 +572,12 @@ class MainActivity : FlutterActivity() {
             } else {
                 BitmapFactory.decodeFile(src.absolutePath)
             } ?: return null
+            val (cameraMake, cameraModel) = runCatching {
+                readCameraExif(ExifInterface(src))
+            }.getOrNull() ?: (null to null)
             val target = File(dir, uniqueFileName(sanitizeStem(src.nameWithoutExtension), "jpg"))
             dst = target
-            writeUprightJpeg(bitmap, target) ?: return null
+            writeUprightJpeg(bitmap, target, cameraMake, cameraModel) ?: return null
             target.absolutePath
         } catch (_: Throwable) {
             dst?.delete()

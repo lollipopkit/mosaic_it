@@ -1,5 +1,6 @@
 import CoreTelephony
 import Flutter
+import ImageIO
 import Photos
 import PhotosUI
 import UIKit
@@ -59,7 +60,7 @@ import UniformTypeIdentifiers
       var copied: [String] = []
       for (url, granted) in scoped {
         defer { if granted { url.stopAccessingSecurityScopedResource() } }
-        if let path = Self.copyOrTranscodeToIncoming(url, in: launchDir) {
+        if let path = Self.copyRawToIncoming(url, in: launchDir) {
           copied.append(path)
         }
       }
@@ -133,20 +134,18 @@ import UniformTypeIdentifiers
       provider.loadFileRepresentation(forTypeIdentifier: typeId) { [weak self] url, _ in
         defer { group.leave() }
         guard let self, let url else { return }
-        // Serialize decoding/transcoding inside an autoreleasepool so large HEIC
-        // batches keep peak memory bounded to a single image while url stays valid.
+        // Copy the raw file into our temp dir immediately (APFS clonefile, ~1 ms)
+        // while PHPicker's transient URL is valid; HEIC->JPEG transcoding happens
+        // inside Flutter's detecting progress state via `prepareImage`.
         let outPath: String? = self.incomingQueue.sync {
-          autoreleasepool {
-            if isMovie {
-              return Self.copyMovieToIncoming(url, suggestedStem: suggested, in: launchDir)
-            }
-            return Self.copyOrTranscodeToIncoming(
-              url,
-              in: launchDir,
-              copyNative: true,
-              suggestedStem: suggested
-            )
+          if isMovie {
+            return Self.copyMovieToIncoming(url, suggestedStem: suggested, in: launchDir)
           }
+          return Self.copyRawToIncoming(
+            url,
+            suggestedStem: suggested,
+            in: launchDir
+          )
         }
         if let outPath {
           lock.lock()
@@ -194,12 +193,102 @@ import UniformTypeIdentifiers
     }
   }
 
-  private static func copyOrTranscodeToIncoming(
+  private static func copyRawToIncoming(
     _ url: URL,
-    in dir: URL,
-    copyNative: Bool = true,
-    suggestedStem: String? = nil
+    suggestedStem: String? = nil,
+    in dir: URL
   ) -> String? {
+    guard
+      let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+      values.isRegularFile == true
+    else { return nil }
+    let ext = sanitizeExtension(url.pathExtension)
+    let isMovie = !ext.isEmpty && (UTType(filenameExtension: ext)?.conforms(to: .movie) == true)
+    if !isMovie, let size = values.fileSize, Int64(size) > maxIncomingBytes {
+      return nil
+    }
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let stem = sanitizeStem(suggestedStem ?? url.deletingPathExtension().lastPathComponent)
+    let dst = dir.appendingPathComponent(uniqueFileName(stem: stem, ext: ext))
+    do {
+      try FileManager.default.copyItem(at: url, to: dst)
+      return dst.path
+    } catch {
+      try? FileManager.default.removeItem(at: dst)
+      return nil
+    }
+  }
+
+  private static func canUseFastJpegPath(_ cgImage: CGImage) -> Bool {
+    guard cgImage.bitsPerComponent == 8 else { return false }
+    guard let model = cgImage.colorSpace?.model, model == .rgb || model == .monochrome else {
+      return false
+    }
+    switch cgImage.alphaInfo {
+    case .none, .noneSkipFirst, .noneSkipLast:
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// Extracts EXIF orientation (1..=8) and trimmed non-empty camera Make/Model only
+  /// (never GPS or personal metadata) from ImageIO properties.
+  private static func extractOrientationAndCameraTiff(
+    from props: NSDictionary?
+  ) -> (Int, [CFString: Any]) {
+    let tiff = props?[kCGImagePropertyTIFFDictionary] as? NSDictionary
+    let rawOrient = (props?[kCGImagePropertyOrientation] as? NSNumber)?.intValue
+      ?? (tiff?[kCGImagePropertyTIFFOrientation] as? NSNumber)?.intValue
+    let orientation = rawOrient.flatMap { (1...8).contains($0) ? $0 : nil } ?? 1
+
+    var cameraTiff: [CFString: Any] = [:]
+    if let make = (tiff?[kCGImagePropertyTIFFMake] as? String)?
+      .trimmingCharacters(in: .whitespacesAndNewlines),
+      !make.isEmpty
+    {
+      cameraTiff[kCGImagePropertyTIFFMake] = make
+    }
+    if let model = (tiff?[kCGImagePropertyTIFFModel] as? String)?
+      .trimmingCharacters(in: .whitespacesAndNewlines),
+      !model.isEmpty
+    {
+      cameraTiff[kCGImagePropertyTIFFModel] = model
+    }
+    return (orientation, cameraTiff)
+  }
+
+  private static func writeJpeg(
+    _ cgImage: CGImage,
+    to dst: URL,
+    orientation: Int,
+    cameraTiff: [CFString: Any]
+  ) -> Bool {
+    guard let dest = CGImageDestinationCreateWithURL(
+      dst as CFURL,
+      UTType.jpeg.identifier as CFString,
+      1,
+      nil
+    ) else { return false }
+    var destProps: [CFString: Any] = [
+      kCGImageDestinationLossyCompressionQuality: 0.95,
+      kCGImageDestinationOptimizeColorForSharing: true,
+      kCGImagePropertyOrientation: orientation,
+    ]
+    if !cameraTiff.isEmpty {
+      var tiffOut = cameraTiff
+      tiffOut[kCGImagePropertyTIFFOrientation] = orientation
+      destProps[kCGImagePropertyTIFFDictionary] = tiffOut
+    }
+    CGImageDestinationAddImage(dest, cgImage, destProps as CFDictionary)
+    if CGImageDestinationFinalize(dest) {
+      return true
+    }
+    try? FileManager.default.removeItem(at: dst)
+    return false
+  }
+
+  private static func prepareIncomingImage(_ url: URL, in dir: URL) -> String? {
     guard
       let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
       values.isRegularFile == true
@@ -207,22 +296,41 @@ import UniformTypeIdentifiers
     if let size = values.fileSize, Int64(size) > maxIncomingBytes {
       return nil
     }
-    let stem = sanitizeStem(suggestedStem ?? url.deletingPathExtension().lastPathComponent)
     let ext = sanitizeExtension(url.pathExtension)
     if nativeImageExts.contains(ext) {
-      if !copyNative { return url.path }
-      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      let dst = dir.appendingPathComponent(uniqueFileName(stem: stem, ext: ext))
-      do {
-        try FileManager.default.copyItem(at: url, to: dst)
-        return dst.path
-      } catch {
-        try? FileManager.default.removeItem(at: dst)
-        return nil
+      return url.path
+    }
+    let stem = sanitizeStem(url.deletingPathExtension().lastPathComponent)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let dst = dir.appendingPathComponent(uniqueFileName(stem: stem, ext: "jpg"))
+    let cleanupIntermediate = {
+      let resolvedUrl = url.resolvingSymlinksInPath().standardizedFileURL
+      let resolvedDir = dir.resolvingSymlinksInPath().standardizedFileURL
+      let resolvedDst = dst.resolvingSymlinksInPath().standardizedFileURL
+      if resolvedUrl.deletingLastPathComponent() == resolvedDir && resolvedDst != resolvedUrl {
+        try? FileManager.default.removeItem(at: url)
       }
     }
-    // Transcode HEIC / TIFF / BMP / GIF (and bake EXIF orientation) so the Rust
-    // image decoder only receives upright full-resolution 8-bit sRGB JPEG pixels.
+
+    // Hardware ImageIO fast path for opaque 8-bit RGB/mono images (iPhone HEIC photos):
+    // converts wide-gamut P3 to sRGB via OptimizeColorForSharing, avoids full-size
+    // UIGraphicsImageRenderer allocation, and preserves Orientation + Make/Model only.
+    var cameraTiff: [CFString: Any] = [:]
+    if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+      let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as NSDictionary?
+      let (orientation, extractedTiff) = extractOrientationAndCameraTiff(from: props)
+      cameraTiff = extractedTiff
+      if let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil),
+         canUseFastJpegPath(cgImage),
+         writeJpeg(cgImage, to: dst, orientation: orientation, cameraTiff: cameraTiff)
+      {
+        cleanupIntermediate()
+        return dst.path
+      }
+    }
+
+    // Fallback for images with alpha transparency (e.g. transparent GIF/TIFF), HDR,
+    // or non-RGB color spaces: composite over white into 8-bit sRGB upright pixels.
     guard
       let rawData = try? Data(contentsOf: url),
       let image = UIImage(data: rawData)
@@ -233,16 +341,20 @@ import UniformTypeIdentifiers
     format.preferredRange = .standard
     let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
     let upright = renderer.image { ctx in
-      // Composite transparent images over white so dark text remains readable.
       UIColor.white.setFill()
       ctx.fill(CGRect(origin: .zero, size: image.size))
       image.draw(in: CGRect(origin: .zero, size: image.size))
     }
+    if let cgImage = upright.cgImage,
+       writeJpeg(cgImage, to: dst, orientation: 1, cameraTiff: cameraTiff)
+    {
+      cleanupIntermediate()
+      return dst.path
+    }
     guard let jpeg = upright.jpegData(compressionQuality: 0.95) else { return nil }
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let dst = dir.appendingPathComponent(uniqueFileName(stem: stem, ext: "jpg"))
     do {
       try jpeg.write(to: dst, options: .atomic)
+      cleanupIntermediate()
       return dst.path
     } catch {
       try? FileManager.default.removeItem(at: dst)
@@ -330,7 +442,7 @@ import UniformTypeIdentifiers
 
   private static func uniqueFileName(stem: String, ext: String) -> String {
     let suffix = String(UUID().uuidString.prefix(8)).lowercased()
-    return "\(stem)-\(suffix).\(ext)"
+    return ext.isEmpty ? "\(stem)-\(suffix)" : "\(stem)-\(suffix).\(ext)"
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -417,7 +529,9 @@ import UniformTypeIdentifiers
         let launchDir = self.launchIncomingDir
         let url = URL(fileURLWithPath: path)
         self.incomingQueue.async {
-          let prepared = Self.copyOrTranscodeToIncoming(url, in: launchDir, copyNative: false)
+          let prepared = autoreleasepool {
+            Self.prepareIncomingImage(url, in: launchDir)
+          }
           DispatchQueue.main.async { result(prepared) }
         }
       case "isWirelessDataRestricted":

@@ -26,10 +26,10 @@ pub use model::{ModelMeta, Resolution, UNCALIBRATED_REVIEW, UNCALIBRATED_SELECT,
 pub use obb::{Obb, canonicalize_angle, lerp_angle, obb_coverage, quad_to_obb};
 pub use propagate::{FindOptions, Match, find_similar};
 pub use redact::{
-    ExportCheck, Patch, RedactRegion, RedactStyle, export_check, export_check_masked, redact, redact_masked,
-    redaction_patches, redaction_patches_masked,
+    ExportCheck, Patch, RedactRegion, RedactStyle, export_check, export_check_masked, export_check_masked_with_options,
+    redact, redact_masked, redaction_patches, redaction_patches_masked,
 };
-pub use scale::{SHAPES, scale_for, scaled_size, shape_for};
+pub use scale::{PHOTO_MAX_LONG, SHAPES, scale_for, scale_for_photo, scaled_size, shape_for};
 pub use video::{KeyframeOptions, Keyframes, Observation, Timeline, Track, Tracker};
 
 #[derive(Debug, thiserror::Error)]

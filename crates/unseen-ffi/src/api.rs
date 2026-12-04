@@ -8,8 +8,8 @@ use image::Rgb;
 use unseen_core::{
     Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, Obb,
     PersonSegmenter, RedactRegion, RedactStyle, RegionMask, Resolution, Selection, Threshold, Timeline, Tracker,
-    blake3_file, export_check, export_check_masked, find_similar, is_camera_photo, load_image, redact, redact_masked,
-    redaction_patches_masked,
+    blake3_file, export_check, export_check_masked_with_options, find_similar, is_camera_photo, load_image, redact,
+    redact_masked, redaction_patches_masked,
 };
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
@@ -367,10 +367,14 @@ impl Session {
     /// hidden ones below it.
     pub fn detect(&self, image_path: String) -> Result<Detected> {
         let img = open(&image_path)?;
+        let camera_photo = is_camera_photo(Path::new(&image_path));
         let (cands, mut regions, hidden) = {
             let mut det = self.lock();
-            let opts = DetectOptions::default();
-            let cands = det.candidates(&img, opts.min_score)?;
+            let opts = DetectOptions {
+                camera_photo,
+                ..Default::default()
+            };
+            let cands = det.candidates_for(&img, opts.min_score, camera_photo)?;
             let (hidden, regions) = det
                 .detections(&cands, &opts)?
                 .iter()
@@ -415,7 +419,7 @@ impl Session {
             height: img.height(),
             regions,
             hidden,
-            camera_photo: is_camera_photo(Path::new(&image_path)),
+            camera_photo,
         })
     }
 
@@ -468,7 +472,20 @@ impl Session {
             .iter()
             .find(|(p, _)| *p == image_path)
             .map(|(_, c)| c.clone());
-        let check = export_check_masked(&mut self.lock(), &src, &out, prev.as_ref(), &items, PAD, style)?;
+        let opts = DetectOptions {
+            camera_photo: is_camera_photo(Path::new(&image_path)),
+            ..Default::default()
+        };
+        let check = export_check_masked_with_options(
+            &mut self.lock(),
+            &src,
+            &out,
+            prev.as_ref(),
+            &items,
+            PAD,
+            style,
+            &opts,
+        )?;
         let written = check.passed();
         if written {
             write_image(&out, Path::new(&out_path), max_side, jpeg_quality)

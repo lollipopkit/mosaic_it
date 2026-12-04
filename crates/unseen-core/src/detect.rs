@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::model::resize;
 use crate::{
-    Backend, Error, FACE, FaceDetector, ModelMeta, Obb, RawOutput, Resolution, Result, scale_for, scaled_size,
-    shape_for, tensor,
+    Backend, Error, FACE, FaceDetector, ModelMeta, Obb, RawOutput, Resolution, Result, scale_for, scale_for_photo,
+    scaled_size, shape_for, tensor,
 };
 
 /// Horizontal overlap between neighbouring tiles, in pixels.
@@ -77,6 +77,9 @@ pub struct DetectOptions {
     pub min_score: f32,
     pub iou: f32,
     pub max_detections: usize,
+    /// Image carries camera EXIF: downscale large camera frames to
+    /// [`crate::PHOTO_MAX_LONG`] across all aspect ratios before tiling.
+    pub camera_photo: bool,
 }
 
 impl Default for DetectOptions {
@@ -85,6 +88,7 @@ impl Default for DetectOptions {
             min_score: 0.05,
             iou: 0.6,
             max_detections: 500,
+            camera_photo: false,
         }
     }
 }
@@ -104,6 +108,7 @@ pub struct Candidates {
     /// scaled down for the graph ([`Resolution::Pt2`]).
     scale: [f32; 2],
     min_score: f32,
+    camera_photo: bool,
     /// Per run of the graph: (class, score, Obb in graph-input pixels).
     runs: Vec<Vec<(usize, f32, Obb)>>,
     /// (score, xyxy in original pixels) from the face detector, if any.
@@ -113,6 +118,10 @@ pub struct Candidates {
 impl Candidates {
     pub fn min_score(&self) -> f32 {
         self.min_score
+    }
+
+    pub fn camera_photo(&self) -> bool {
+        self.camera_photo
     }
 }
 
@@ -291,14 +300,20 @@ impl Detector {
     }
 
     pub fn detect(&mut self, img: &RgbImage, opts: &DetectOptions) -> Result<Vec<Detection>> {
-        let c = self.collect(img, opts.min_score, None)?;
+        let c = self.collect(img, opts.min_score, opts.camera_photo, None)?;
         self.detections(&c, opts)
     }
 
     /// Candidates scoring at least `min_score` on `img`, before NMS, to pass
     /// to [`Detector::detections`] and later to [`Detector::redetect`].
     pub fn candidates(&mut self, img: &RgbImage, min_score: f32) -> Result<Candidates> {
-        self.collect(img, min_score, Some(blake3::hash(img.as_raw())))
+        self.candidates_for(img, min_score, false)
+    }
+
+    /// Like [`Detector::candidates`], optionally applying camera-photograph
+    /// downscaling ([`crate::scale_for_photo`]) when `camera_photo` is true.
+    pub fn candidates_for(&mut self, img: &RgbImage, min_score: f32, camera_photo: bool) -> Result<Candidates> {
+        self.collect(img, min_score, camera_photo, Some(blake3::hash(img.as_raw())))
     }
 
     /// Candidates on `out`, given `prev` from [`Detector::candidates`] on
@@ -311,7 +326,7 @@ impl Detector {
             && prev.size == src.dimensions()
             && prev.image == Some(blake3::hash(src.as_raw()));
         if !same {
-            return self.collect(out, prev.min_score, Some(blake3::hash(out.as_raw())));
+            return self.collect(out, prev.min_score, prev.camera_photo, Some(blake3::hash(out.as_raw())));
         }
         let plan = self.plan(prev.input.0, prev.input.1);
         let dirty: Vec<bool> = plan.iter().map(|t| changed(src, out, t, prev.scale)).collect();
@@ -323,11 +338,16 @@ impl Detector {
                 input: prev.input,
                 scale: prev.scale,
                 min_score: prev.min_score,
+                camera_photo: prev.camera_photo,
                 runs: prev.runs.clone(),
                 faces: prev.faces.clone(),
             });
         }
-        let input = self.input(out);
+        let input = if prev.input != out.dimensions() {
+            Cow::Owned(resize(out, prev.input.0, prev.input.1))
+        } else {
+            Cow::Borrowed(out)
+        };
         let (runs, faces) = match &mut self.faces {
             Some(face_det) => {
                 let backend = self.backend.as_mut();
@@ -367,6 +387,7 @@ impl Detector {
             input: prev.input,
             scale: prev.scale,
             min_score: prev.min_score,
+            camera_photo: prev.camera_photo,
             runs,
             faces,
         })
@@ -383,8 +404,10 @@ impl Detector {
         opts: &DetectOptions,
     ) -> Result<(Vec<Detection>, Candidates)> {
         let c = match prev {
-            Some((src, prev_c)) if prev_c.min_score <= opts.min_score => self.redetect(prev_c, src, img)?,
-            _ => self.candidates(img, opts.min_score)?,
+            Some((src, prev_c)) if prev_c.min_score <= opts.min_score && prev_c.camera_photo == opts.camera_photo => {
+                self.redetect(prev_c, src, img)?
+            }
+            _ => self.candidates_for(img, opts.min_score, opts.camera_photo)?,
         };
         let dets = self.detections(&c, opts)?;
         Ok((dets, c))
@@ -392,11 +415,17 @@ impl Detector {
 
     /// `img` as the graph sees it: scaled down for a [`Resolution::Pt2`]
     /// model, else itself.
-    fn input<'a>(&self, img: &'a RgbImage) -> Cow<'a, RgbImage> {
+    fn input<'a>(&self, img: &'a RgbImage, camera_photo: bool) -> Cow<'a, RgbImage> {
         let (w, h) = img.dimensions();
         let s = match self.meta.resolution {
             Resolution::Native => 1.0,
-            Resolution::Pt2 => scale_for(w, h),
+            Resolution::Pt2 => {
+                if camera_photo {
+                    scale_for_photo(w, h)
+                } else {
+                    scale_for(w, h)
+                }
+            }
         };
         if s < 1.0 {
             let (sw, sh) = scaled_size(w, h, s);
@@ -407,8 +436,14 @@ impl Detector {
     }
 
     /// Runs every run of the graph and the face detector over `img`.
-    fn collect(&mut self, img: &RgbImage, min_score: f32, image: Option<blake3::Hash>) -> Result<Candidates> {
-        let input = self.input(img);
+    fn collect(
+        &mut self,
+        img: &RgbImage,
+        min_score: f32,
+        camera_photo: bool,
+        image: Option<blake3::Hash>,
+    ) -> Result<Candidates> {
+        let input = self.input(img, camera_photo);
         let plan = self.plan(input.width(), input.height());
         let (runs, faces) = match &mut self.faces {
             Some(face_det) => {
@@ -444,6 +479,7 @@ impl Detector {
             input: input.dimensions(),
             scale: [w as f32 / input.width() as f32, h as f32 / input.height() as f32],
             min_score,
+            camera_photo,
             runs,
             faces,
         })
@@ -1231,5 +1267,45 @@ mod tests {
         let (_, _c3) = det.detect_next(Some((&f2, &c2)), &f3, &opts).unwrap();
         let after_f3 = calls.load(Ordering::Relaxed);
         assert!(after_f3 > first_calls && after_f3 < first_calls * 2);
+    }
+
+    #[test]
+    fn camera_photo_candidates_and_redetect_preserve_photo_scale() {
+        let (mut det, _calls) = fake_at(None, Resolution::Pt2);
+        let img = RgbImage::new(2268, 4032);
+        let cands = det.candidates_for(&img, 0.2, true).unwrap();
+        assert!(cands.camera_photo());
+        assert_eq!(cands.input, (720, 1280));
+        assert_eq!(cands.runs.len(), 1);
+        let mut edited = img.clone();
+        edited.put_pixel(100, 100, Rgb([255, 0, 0]));
+        let redet = det.redetect(&cands, &img, &edited).unwrap();
+        assert!(redet.camera_photo());
+        assert_eq!(redet.input, (720, 1280));
+        assert_eq!(redet.runs.len(), 1);
+
+        // Fallback path (`!same`, e.g. different `src` pixels) must still keep `camera_photo`.
+        let fallback = det.redetect(&cands, &edited, &edited).unwrap();
+        assert!(fallback.camera_photo());
+        assert_eq!(fallback.input, (720, 1280));
+        assert_eq!(fallback.runs.len(), 1);
+
+        // `detect_next` respects `opts.camera_photo` on first frame and when toggled.
+        let photo_opts = DetectOptions {
+            min_score: 0.2,
+            camera_photo: true,
+            ..Default::default()
+        };
+        let (_, next_photo) = det.detect_next(None, &img, &photo_opts).unwrap();
+        assert!(next_photo.camera_photo());
+        assert_eq!(next_photo.input, (720, 1280));
+        let screenshot_opts = DetectOptions {
+            min_score: 0.2,
+            camera_photo: false,
+            ..Default::default()
+        };
+        let (_, next_screen) = det.detect_next(Some((&img, &next_photo)), &edited, &screenshot_opts).unwrap();
+        assert!(!next_screen.camera_photo());
+        assert_eq!(next_screen.input, (2268, 4032));
     }
 }

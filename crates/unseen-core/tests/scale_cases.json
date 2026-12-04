@@ -12,5 +12,15 @@
   {"device": "ultrawide", "size": [5120, 1440], "scale": 1.0, "scaled": [5120, 1440], "shape": [1280, 896], "tiles": 12},
   {"device": "ultrawide 1x (misread as a phone)", "size": [2560, 1080], "scale": 0.7277777777777777, "scaled": [1863, 786], "shape": [1280, 896], "tiles": 2},
   {"device": "iPad", "size": [1640, 2360], "scale": 1.0, "scaled": [1640, 2360], "shape": [1280, 1280], "tiles": 4},
+  {"device": "4K desktop", "size": [3840, 2160], "scale": 1.0, "scaled": [3840, 2160], "shape": [1280, 1280], "tiles": 8},
+  {"device": "4K 16:10 desktop", "size": [3840, 2400], "scale": 1.0, "scaled": [3840, 2400], "shape": [1280, 896], "tiles": 16},
+  {"device": "MacBook Pro 16 Retina", "size": [3456, 2234], "scale": 1.0, "scaled": [3456, 2234], "shape": [1280, 1280], "tiles": 8},
+  {"device": "MacBook Pro 16 More Space", "size": [4112, 2658], "scale": 1.0, "scaled": [4112, 2658], "shape": [1280, 896], "tiles": 20},
+  {"device": "LG DualUp", "size": [2560, 2880], "scale": 1.0, "scaled": [2560, 2880], "shape": [1280, 896], "tiles": 12},
+  {"device": "5K Retina desktop", "size": [5120, 2880], "scale": 1.0, "scaled": [5120, 2880], "shape": [1280, 896], "tiles": 24},
+  {"device": "iPhone 12MP photo", "size": [3024, 4032], "scale": 0.31746031746031744, "scaled": [960, 1280], "shape": [1280, 1280], "tiles": 1},
+  {"device": "iPhone 16 Pro 24MP photo", "size": [4284, 5712], "scale": 0.22408963585434175, "scaled": [960, 1280], "shape": [1280, 1280], "tiles": 1},
+  {"device": "24MP 3:2 camera photo", "size": [6000, 4000], "scale": 0.21333333333333335, "scaled": [1280, 853], "shape": [1280, 896], "tiles": 1},
+  {"device": "48MP landscape photo", "size": [8064, 6048], "scale": 0.15873015873015872, "scaled": [1280, 960], "shape": [1280, 1280], "tiles": 1},
   {"device": "small crop", "size": [500, 300], "scale": 1.0, "scaled": [500, 300], "shape": [1280, 896], "tiles": 1}
 ]

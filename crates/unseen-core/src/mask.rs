@@ -481,19 +481,20 @@ mod tests {
 
     #[test]
     fn dilate_and_separable_dilated_xy_work_cleanly() {
+        let idx = |y: usize, x: usize| y * 5 + x;
         let mut data = vec![0u8; 25];
-        data[2 * 5 + 2] = 255;
+        data[idx(2, 2)] = 255;
         let m = RegionMask::new(5, 5, data).unwrap();
         let disk = m.dilated(1);
         assert_eq!(disk.data().iter().filter(|&&v| v == 255).count(), 5);
-        assert_eq!(disk.data()[1 * 5 + 2], 255);
-        assert_eq!(disk.data()[1 * 5 + 1], 0);
+        assert_eq!(disk.data()[idx(1, 2)], 255);
+        assert_eq!(disk.data()[idx(1, 1)], 0);
 
         let rect = m.dilated_xy(2, 1);
         // 5 cols (0..=4) x 3 rows (1..=3) = 15 cells
         assert_eq!(rect.data().iter().filter(|&&v| v == 255).count(), 15);
-        assert_eq!(rect.data()[0 * 5 + 2], 0);
-        assert_eq!(rect.data()[1 * 5 + 0], 255);
+        assert_eq!(rect.data()[idx(0, 2)], 0);
+        assert_eq!(rect.data()[idx(1, 0)], 255);
     }
 
     #[test]

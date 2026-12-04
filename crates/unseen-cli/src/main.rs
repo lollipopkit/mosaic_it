@@ -7,7 +7,8 @@ use serde::Serialize;
 use unseen_core::{
     Calibrator, CocoDataset, DetectOptions, Detection, Detector, EvalOptions, Evaluator, FindOptions, GtImage,
     KeyframeOptions, Keyframes, Manifest, ModelEntry, ModelMeta, RedactRegion, RedactStyle, Resolution, Selection,
-    Tracker, export_check, export_check_masked, find_similar, is_camera_photo, load_image, redact, redact_masked,
+    Tracker, export_check, export_check_masked_with_options, find_similar, is_camera_photo, load_image, redact,
+    redact_masked, scale_for_photo, scaled_size,
 };
 use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
@@ -418,7 +419,11 @@ fn run_dataset(
     let t = std::time::Instant::now();
     for (i, gt) in images.iter().enumerate() {
         let img = load_image(&gt.path)?;
-        f(gt, &det.detect(&img, &DetectOptions::default())?)?;
+        let opts = DetectOptions {
+            camera_photo: is_camera_photo(&gt.path),
+            ..Default::default()
+        };
+        f(gt, &det.detect(&img, &opts)?)?;
         if (i + 1) % 100 == 0 {
             eprintln!("{}/{}", i + 1, images.len());
         }
@@ -442,14 +447,33 @@ fn main() -> Result<()> {
             let mut det = detector(&model, &faces)?;
             for image in &images {
                 let img = load_image(image)?;
-                if is_camera_photo(image) {
-                    eprintln!(
-                        "{}: camera photo; the detector is calibrated on screenshots",
-                        image.display()
-                    );
+                let camera_photo = is_camera_photo(image);
+                if camera_photo {
+                    let s = if det.meta.resolution == Resolution::Pt2 {
+                        scale_for_photo(img.width(), img.height())
+                    } else {
+                        1.0
+                    };
+                    if s < 1.0 {
+                        let (sw, sh) = scaled_size(img.width(), img.height(), s);
+                        eprintln!(
+                            "{}: camera photo; scaling {}x{} -> {}x{} (calibrated on screenshots)",
+                            image.display(),
+                            img.width(),
+                            img.height(),
+                            sw,
+                            sh
+                        );
+                    } else {
+                        eprintln!("{}: camera photo (calibrated on screenshots)", image.display());
+                    }
                 }
                 let t = std::time::Instant::now();
-                let dets = det.detect(&img, &DetectOptions::default())?;
+                let opts = DetectOptions {
+                    camera_photo,
+                    ..Default::default()
+                };
+                let dets = det.detect(&img, &opts)?;
                 eprintln!(
                     "{}: {} detections in {:?} ({})",
                     image.display(),
@@ -509,8 +533,12 @@ fn main() -> Result<()> {
             let mut det = detector(&model, &faces)?;
             // Decoding to raw pixels and re-encoding drops EXIF/XMP/GPS.
             let src = load_image(&image)?;
-            let opts = DetectOptions::default();
-            let cands = det.candidates(&src, opts.min_score)?;
+            let camera_photo = is_camera_photo(&image);
+            let opts = DetectOptions {
+                camera_photo,
+                ..Default::default()
+            };
+            let cands = det.candidates_for(&src, opts.min_score, camera_photo)?;
             let dets: Vec<_> = det
                 .detections(&cands, &opts)?
                 .into_iter()
@@ -539,7 +567,16 @@ fn main() -> Result<()> {
             let style = redact_style(style, color);
             let mut img = src.clone();
             redact_masked(&mut img, &items, pad, style);
-            let check = export_check_masked(&mut det, &src, &img, Some(&cands), &items, pad, style)?;
+            let check = export_check_masked_with_options(
+                &mut det,
+                &src,
+                &img,
+                Some(&cands),
+                &items,
+                pad,
+                style,
+                &opts,
+            )?;
             if !check.passed() {
                 eprintln!("{}", serde_json::to_string_pretty(&check)?);
                 anyhow::ensure!(force, "self-check failed; rerun with --force to write anyway");
@@ -672,14 +709,18 @@ fn main() -> Result<()> {
             let load_ms = t.elapsed().as_secs_f64() * 1e3;
             let mut det = with_faces(Detector::new(meta, backend), &faces)?;
             let img = load_image(&image)?;
+            let bench_opts = DetectOptions {
+                camera_photo: is_camera_photo(&image),
+                ..Default::default()
+            };
             // The first runs include provider compilation and allocation.
             for _ in 0..3 {
-                det.detect(&img, &DetectOptions::default())?;
+                det.detect(&img, &bench_opts)?;
             }
             let mut ms: Vec<f64> = (0..runs.max(1))
                 .map(|_| {
                     let t = std::time::Instant::now();
-                    det.detect(&img, &DetectOptions::default())
+                    det.detect(&img, &bench_opts)
                         .map(|_| t.elapsed().as_secs_f64() * 1e3)
                 })
                 .collect::<unseen_core::Result<_>>()?;

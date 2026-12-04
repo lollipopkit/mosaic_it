@@ -716,6 +716,26 @@ pub fn export_check_masked(
     pad: f32,
     style: RedactStyle,
 ) -> Result<ExportCheck> {
+    let opts = DetectOptions {
+        camera_photo: prev.is_some_and(Candidates::camera_photo),
+        ..Default::default()
+    };
+    export_check_masked_with_options(det, src, out, prev, items, pad, style, &opts)
+}
+
+/// Mask-aware [`export_check`] with explicit [`DetectOptions`] (e.g.
+/// `camera_photo: true` so cache-miss export checks keep camera-photo scaling).
+#[allow(clippy::too_many_arguments)]
+pub fn export_check_masked_with_options(
+    det: &mut Detector,
+    src: &RgbImage,
+    out: &RgbImage,
+    prev: Option<&Candidates>,
+    items: &[RedactRegion],
+    pad: f32,
+    style: RedactStyle,
+    opts: &DetectOptions,
+) -> Result<ExportCheck> {
     let (w, h) = out.dimensions();
     let has_masks = items.iter().any(|r| r.mask.is_some());
     let geoms: Vec<RegionGeom> = items.iter().map(|r| RegionGeom::from_region(r, pad, w, h)).collect();
@@ -737,13 +757,14 @@ pub fn export_check_masked(
         .map(|(_, p)| *p)
         .collect();
     let silhouette_obbs: Vec<Obb> = geoms.iter().filter_map(RegionGeom::silhouette_obb).collect();
-    let opts = DetectOptions::default();
     let cands = match prev {
-        Some(p) if p.min_score() <= opts.min_score => det.redetect(p, src, out)?,
-        _ => det.candidates(out, opts.min_score)?,
+        Some(p) if p.min_score() <= opts.min_score && p.camera_photo() == opts.camera_photo => {
+            det.redetect(p, src, out)?
+        }
+        _ => det.candidates_for(out, opts.min_score, opts.camera_photo)?,
     };
     let surviving = det
-        .detections(&cands, &opts)?
+        .detections(&cands, opts)?
         .into_iter()
         .filter(|d| {
             det.selection(d) == Selection::Selected
