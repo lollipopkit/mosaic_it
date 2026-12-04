@@ -21,7 +21,7 @@ repo_dir=$(cd -- "$app_dir/.." && pwd)
 manifest="$repo_dir/models/manifest.toml"
 cache_root="$app_dir/.dart_tool/unseen-models"
 
-# Pick the highest SemVer published entry in MIN_FORMAT..=FORMAT (2..=3) for <variant>.
+# Pick the highest SemVer published entry in MIN_FORMAT..=FORMAT (2..=4) for <variant>.
 entry=$(awk -v want="$variant" '
   /^\[\[model\]\]/ { flush(); next }
   /^version[[:space:]]*=/        { v = unquote($0) }
@@ -44,7 +44,7 @@ entry=$(awk -v want="$variant" '
   }
   function flush() {
     if (fmt == "") fmt = 1
-    if (var == want && u != "" && fmt + 0 >= 2 && fmt + 0 <= 3 && newer(v, best_v)) {
+    if (var == want && u != "" && fmt + 0 >= 2 && fmt + 0 <= 4 && newer(v, best_v)) {
       best_v = v
       best = v "\t" f "\t" b3 "\t" sb3 "\t" u
     }

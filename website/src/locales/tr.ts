@@ -32,7 +32,7 @@ export const tr: Copy = {
     title: 'Hızlı ve doğrulanabilir gizlilik sansürü için tasarlandı.',
     cards: [
       {
-        tag: 'MosaicIt 0.7.0',
+        tag: 'MosaicIt 0.8.0',
         title: 'ANE / GPU Üzerinde Hızlı ve Düşük Güçlü Algılama',
         description:
           'Uygulamaya gömülü hafif FP16 ağırlıkları, Apple Neural Engine (CoreML ile ANE / NPU) ve Android mobil GPU (LiteRT) üzerinde çalışarak pil dostu ve milisaniye düzeyinde çıkarım sağlar; OCR veya sözlük/regex eşleştirmesi olmadan 18 kişisel veri sınıfını ve YuNet yüzlerini doğrudan algılar.',

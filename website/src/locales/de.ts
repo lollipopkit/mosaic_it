@@ -32,7 +32,7 @@ export const de: Copy = {
     title: 'Für schnelles, nachvollziehbares Unkenntlichmachen.',
     cards: [
       {
-        tag: 'MosaicIt 0.7.0',
+        tag: 'MosaicIt 0.8.0',
         title: 'Schnelle, sparsame ANE-/GPU-Erkennung',
         description:
           'Mitgelieferte leichte FP16-Gewichte laufen auf der Apple Neural Engine (ANE / NPU via CoreML) und der Android-Mobil-GPU (LiteRT) für millisekundenschnelle, akkuschonende Inferenz — 18 Klassen sensibler Daten plus YuNet-Gesichter direkt ohne OCR oder Wörterbuch-/Regex-Abgleich.',

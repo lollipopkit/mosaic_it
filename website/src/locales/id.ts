@@ -32,7 +32,7 @@ export const id: Copy = {
     title: 'Dirancang untuk penyensoran yang cepat dan dapat diverifikasi.',
     cards: [
       {
-        tag: 'MosaicIt 0.7.0',
+        tag: 'MosaicIt 0.8.0',
         title: 'Deteksi Cepat & Hemat Daya di ANE / GPU',
         description:
           'Bobot FP16 ringan yang dibundel berjalan di Apple Neural Engine (ANE / NPU melalui CoreML) dan GPU seluler Android (LiteRT) untuk inferensi hemat baterai dalam hitungan milidetik—mendeteksi 18 kelas data pribadi dan wajah YuNet langsung tanpa OCR atau pencocokan kamus/regex.',

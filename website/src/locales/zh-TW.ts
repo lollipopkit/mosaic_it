@@ -32,7 +32,7 @@ export const zhTW: Copy = {
     title: '快速、可驗證的本機打碼流程。',
     cards: [
       {
-        tag: 'MosaicIt 0.7.0',
+        tag: 'MosaicIt 0.8.0',
         title: 'ANE / GPU 低功耗高速偵測',
         description:
           '內建輕量 FP16 視覺模型，在 Apple 端執行於神經網路引擎（ANE / NPU，CoreML）、在 Android 端執行於行動端 GPU（LiteRT），毫秒級回應且省電；直接偵測 18 類隱私區域與 YuNet 人臉，無需 OCR 或傳統詞庫與正規表示式比對。',
