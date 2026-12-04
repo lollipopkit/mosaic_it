@@ -32,7 +32,7 @@ export const it: Copy = {
     title: 'Progettato per un oscuramento rapido e verificabile.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.1',
+        tag: 'MosaicIt 0.8.2',
         title: 'Rilevamento rapido a basso consumo su ANE / GPU',
         description:
           'I pesi FP16 leggeri integrati girano su Apple Neural Engine (ANE / NPU tramite CoreML) e sulla GPU mobile Android (LiteRT) per inferenza in millisecondi a basso consumo: rilevano 18 classi di dati sensibili e volti YuNet direttamente senza OCR, dizionari né regex.',

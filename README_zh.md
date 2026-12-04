@@ -24,7 +24,7 @@
 
 MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域——内置轻量视觉神经网络检测器，在 Apple 端运行于神经网络引擎（ANE / NPU，CoreML）、在 Android 端运行于移动端 GPU（LiteRT），实现毫秒级低功耗省电推理，不依赖 OCR 或传统词库与正则匹配——并允许在导出前按需核对、增删和调整遮挡框。
 
-应用内置 `MosaicIt 0.8.1` 检测权重，不包含任何联网代码或网络权限，所有图片均不会离开你的设备。
+应用内置 `MosaicIt 0.8.2` 检测权重，不包含任何联网代码或网络权限，所有图片均不会离开你的设备。
 
 ## 下载安装
 
@@ -43,7 +43,7 @@ MosaicIt 在设备本地直接定位截图与照片中的敏感隐私区域—�
 
 **ANE / GPU 硬件加速，低功耗高效检测**
 
-- 内置轻量 FP16 模型 `MosaicIt 0.8.1`：在 macOS / iOS 上经 CoreML 运行于 **ANE（Apple 神经网络引擎 / NPU）**，在 Android 上经 LiteRT 运行于 **移动端 GPU（不支持时回退 XNNPACK CPU）**，在 Linux / Windows 上运行于 **ONNX Runtime**，兼顾毫秒级检测速度与低功耗省电表现。
+- 内置轻量 FP16 模型 `MosaicIt 0.8.2`：在 macOS / iOS 上经 CoreML 运行于 **ANE（Apple 神经网络引擎 / NPU）**，在 Android 上经 LiteRT 运行于 **移动端 GPU（不支持时回退 XNNPACK CPU）**，在 Linux / Windows 上运行于 **ONNX Runtime**，兼顾毫秒级检测速度与低功耗省电表现。
 - 直接从图像像素定位 UI 截图中的 **18 类隐私信息**（无需 OCR，不依赖传统词库或正则匹配），并配合 YuNet 检测 **人脸**（共 19 类）：
   `person_name`、`address`、`phone`、`email`、`id_number`、`bank_card`、`plate`、`account_id`、`avatar`、`qr`、`barcode`、`finance`、`organization`、`device_id`、`secret`、`person`、`health`、`personal_info`、`face`。
 - 本地自适应偏好学习会根据你的勾选/取消记录微调预选阈值；也支持在设置中手动导入自定义 `.onnx` / `.tflite` 模型。
@@ -114,7 +114,7 @@ cargo build --release -p mosaic_it --features coreml   # macOS CoreML / ANE 加�
 
 ### Flutter 应用
 
-macOS、iOS、Android 与 Linux 构建会通过 `app/tool/bundle-model.sh` 自动准备并按 BLAKE3 校验 `models/manifest.toml` 中锁定的 `0.8.1` 权重（优先使用 `MOSAIC_IT_MODEL_DIR`，否则自动下载并缓存）；Windows 本地构建后请在 Git Bash 中执行 `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models`。
+macOS、iOS、Android 与 Linux 构建会通过 `app/tool/bundle-model.sh` 自动准备并按 BLAKE3 校验 `models/manifest.toml` 中锁定的 `0.8.2` 权重（优先使用 `MOSAIC_IT_MODEL_DIR`，否则自动下载并缓存）；Windows 本地构建后请在 Git Bash 中执行 `tool/bundle-model.sh tiled build/windows/x64/runner/Release/models`。
 
 ```sh
 cd app

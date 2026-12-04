@@ -206,3 +206,23 @@ blake3 = "d1e09ceeadd86e3d819c8adf314f19a09308788f8bd495a90fece6cb55d90754"
 sidecar_blake3 = "75fc498048e02d1bc5a6feba139861053490eda91a3ba37da1299c7f5eb265b8"
 url = "https://pub.lolli.tech/models/unseen/0.8.1"
 format = 4
+
+[[model]]
+name = "unseen-det"
+version = "0.8.2"
+variant = "tiled"
+file = "unseen-det-tile.onnx"
+blake3 = "a7306836c9cf96a9f5583402c74a47ff0598f2a4561b562a920d6ba1c38b8518"
+sidecar_blake3 = "75fc498048e02d1bc5a6feba139861053490eda91a3ba37da1299c7f5eb265b8"
+url = "https://pub.lolli.tech/models/unseen/0.8.2"
+format = 4
+
+[[model]]
+name = "unseen-det"
+version = "0.8.2"
+variant = "litert"
+file = "unseen-det.tflite"
+blake3 = "a604c8327b46f390ed278e9571306ec233f40a81f413e30d0d3a231c103f4078"
+sidecar_blake3 = "75fc498048e02d1bc5a6feba139861053490eda91a3ba37da1299c7f5eb265b8"
+url = "https://pub.lolli.tech/models/unseen/0.8.2"
+format = 4
