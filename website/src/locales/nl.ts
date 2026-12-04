@@ -32,7 +32,7 @@ export const nl: Copy = {
     title: 'Gemaakt voor snel en controleerbaar anonimiseren.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.2',
+        tag: 'MosaicIt 0.8.3',
         title: 'Snelle, energiezuinige ANE-/GPU-detectie',
         description:
           'Meegeleverde lichte FP16-gewichten draaien op de Apple Neural Engine (ANE / NPU via CoreML) en mobiele Android-GPU (LiteRT) voor energiezuinige detectie in milliseconden: 18 klassen persoonsgegevens plus YuNet-gezichten zonder OCR of woordenlijst-/regex-matching.',

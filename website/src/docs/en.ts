@@ -117,7 +117,7 @@ export const docsEn: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'MosaicIt runs a compact FP16 neural vision detector (MosaicIt 0.8.2) directly on image pixels—without OCR and without dictionary or regular-expression keyword matching.',
+          text: 'MosaicIt runs a compact FP16 neural vision detector (MosaicIt 0.8.3) directly on image pixels—without OCR and without dictionary or regular-expression keyword matching.',
         },
         { kind: 'h3', text: 'Hardware Acceleration & Power Efficiency' },
         {
@@ -132,7 +132,7 @@ export const docsEn: DocsBundle = {
         { kind: 'h3', text: 'Supported Classes (19 Total)' },
         {
           kind: 'p',
-          text: 'MosaicIt 0.8.2 covers 18 UI/document privacy classes, paired with built-in YuNet for face detection:',
+          text: 'MosaicIt 0.8.3 covers 18 UI/document privacy classes, paired with built-in YuNet for face detection:',
         },
         {
           kind: 'code',

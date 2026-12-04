@@ -117,7 +117,7 @@ export const docsZhCN: DocsBundle = {
       blocks: [
         {
           kind: 'p',
-          text: 'MosaicIt 内置轻量 FP16 视觉神经网络检测器（MosaicIt 0.8.2），直接基于图像像素定位敏感区域，无需 OCR，也不依赖传统词库或正则表达式匹配。',
+          text: 'MosaicIt 内置轻量 FP16 视觉神经网络检测器（MosaicIt 0.8.3），直接基于图像像素定位敏感区域，无需 OCR，也不依赖传统词库或正则表达式匹配。',
         },
         { kind: 'h3', text: '端侧硬件加速与省电表现' },
         {
@@ -132,7 +132,7 @@ export const docsZhCN: DocsBundle = {
         { kind: 'h3', text: '支持检测的 19 类目标' },
         {
           kind: 'p',
-          text: 'MosaicIt 0.8.2 覆盖 18 类截图与文档隐私目标，并内置 YuNet 用于人脸检测：',
+          text: 'MosaicIt 0.8.3 覆盖 18 类截图与文档隐私目标，并内置 YuNet 用于人脸检测：',
         },
         {
           kind: 'code',

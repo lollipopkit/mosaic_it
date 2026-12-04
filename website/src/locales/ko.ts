@@ -32,7 +32,7 @@ export const ko: Copy = {
     title: '빠르고 검증 가능한 마스킹 워크플로.',
     cards: [
       {
-        tag: 'MosaicIt 0.8.2',
+        tag: 'MosaicIt 0.8.3',
         title: 'ANE / GPU 저전력 고속 감지',
         description:
           '내장된 경량 FP16 가중치가 Apple Neural Engine(ANE / NPU, CoreML)과 Android 모바일 GPU(LiteRT)에서 실행되어 배터리 소모가 적고 밀리초 단위로 빠르게 동작합니다. OCR이나 사전·정규식 매칭 없이 18개 개인정보 유형과 YuNet 얼굴을 직접 감지합니다.',
