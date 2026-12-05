@@ -78,6 +78,81 @@ void main() {
   });
 
   testWidgets(
+    'overlapping boxes: 3-box cycle, strict area-group ordering, undo reset, and long-press cycle',
+    (t) async {
+      // 3 overlapping boxes spanning a 2.5x area ratio (100x50=5000, 120x60=7200, 160x80=12800):
+      // previously non-transitive under pairwise >2x check.
+      final a = EditBox(
+        rect: const Rect.fromLTRB(50, 50, 150, 100),
+        className: 'organization',
+        score: 0.50,
+        selected: false,
+        source: BoxSource.detector,
+      );
+      final b = EditBox(
+        rect: const Rect.fromLTRB(45, 45, 165, 105),
+        className: 'id_number',
+        score: 0.70,
+        selected: true,
+        source: BoxSource.detector,
+      );
+      final c = EditBox(
+        rect: const Rect.fromLTRB(30, 35, 190, 115),
+        className: 'person_name',
+        score: 0.85,
+        selected: false,
+        source: BoxSource.detector,
+      );
+      final s = await pump(t, [a, b, c]);
+      // Group 1 is {a (5000), b (7200 <= 2*5000)}, where selected `b` ranks first;
+      // Group 2 is {c (12800)}. Repeated taps cycle b -> a -> c without getting stuck!
+      await t.tapAt(const Offset(100, 75));
+      expect(b.selected, isFalse);
+      await t.tapAt(const Offset(100, 75));
+      expect(a.selected, isTrue);
+      await t.tapAt(const Offset(100, 75));
+      expect(c.selected, isTrue);
+
+      // Undo resets tap cycle cleanly.
+      s.undo();
+      expect(c.selected, isFalse);
+      await t.tapAt(const Offset(100, 75));
+      expect(a.selected, isFalse);
+
+      // Repeated long-press cycles active box cleanly through overlapping stack.
+      await t.longPressAt(const Offset(100, 75));
+      final firstActive = s.active;
+      expect(firstActive, isNotNull);
+      await t.longPressAt(const Offset(100, 75));
+      expect(s.active, isNot(firstActive));
+    },
+  );
+
+  testWidgets(
+    'tapping an empty region picks the highest-score hidden candidate',
+    (t) async {
+      final tinyNoise = EditBox(
+        rect: const Rect.fromLTRB(120, 110, 160, 130),
+        className: 'organization',
+        score: 0.22,
+        selected: false,
+        source: BoxSource.detector,
+      );
+      final strongMiss = EditBox(
+        rect: const Rect.fromLTRB(80, 100, 240, 140),
+        className: 'id_number',
+        score: 0.48,
+        selected: false,
+        source: BoxSource.detector,
+      );
+      final s = await pump(t, [], hidden: [tinyNoise, strongMiss]);
+      await t.tapAt(const Offset(140, 120));
+      expect(s.shot.boxes.single.className, 'id_number');
+      expect(s.shot.boxes.single.score, 0.48);
+    },
+  );
+
+  testWidgets(
     'tapping a hidden detection adds it selected, also in draw mode',
     (t) async {
       final low = box(const Rect.fromLTRB(100, 100, 200, 140), selected: false);

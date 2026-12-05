@@ -286,7 +286,7 @@ impl Detector {
     }
 
     /// (select, review) thresholds of a class.
-    fn thresholds(&self, class: &str) -> (f32, f32) {
+    pub fn thresholds(&self, class: &str) -> (f32, f32) {
         let (select, review) = match &self.faces {
             Some(f) if class == FACE => (f.select, f.review),
             _ => self.meta.thresholds(class),
@@ -576,20 +576,20 @@ impl Detector {
             .flatten()
             .chain(c.overview.iter().flatten())
             .filter(|&&(_, score, _)| score >= opts.min_score)
-            .map(|&(k, score, b)| {
+            .filter_map(|&(k, score, b)| {
                 let scaled = b.scale(kx, ky);
                 let obb = if self.meta.obb {
-                    scaled.clamp_center(w, h)
+                    scaled.clip_to_rect(w, h)?
                 } else {
                     scaled.clamp_edges(w, h)
                 };
-                Detection {
+                Some(Detection {
                     class: self.meta.classes[k].clone(),
                     class_id: k,
                     score,
                     bbox: obb.bbox,
                     angle: obb.angle,
-                }
+                })
             })
             .collect::<Vec<_>>();
         let faces = c
@@ -613,25 +613,40 @@ impl Detector {
         Ok(dets)
     }
 
-    /// `dets` (sorted by score) without the boxes another box covers almost
-    /// wholly and outranks. Class-wise NMS keeps a value read as two classes,
-    /// and a line with its fragments; the outranking box masks the same
-    /// pixels and is pre-selected whenever they would be: rank is the score
-    /// over its class's select threshold, classes switched off ranking last.
-    /// Faces keep their own boxes (inside an avatar, say).
+    /// `dets` (sorted by score) without boxes another box covers almost wholly
+    /// and outranks. Class-wise NMS keeps a value read as two classes and a
+    /// line with slightly taller/shifted tile fragments; the outranking box
+    /// masks the same pixels and is pre-selected whenever they would be.
+    ///
+    /// Ranking is tiered by [`Selection`] (`Selected > Review > Suggested >
+    /// Hidden`) so hidden low-score noise never suppresses visible boxes,
+    /// then by `score / select_threshold`, then by larger area so a full box
+    /// wins ties over a fragment. Suppression is strictly asymmetric
+    /// (`share_inside`), so a shorter high-score box never deletes a wider
+    /// full-field box. Faces stay independent, and body/avatar regions never
+    /// swallow text/code boxes inside them.
     fn drop_covered(&self, dets: Vec<Detection>) -> Vec<Detection> {
-        let rank = |d: &Detection| (!self.off.contains(&d.class), d.score / self.thresholds(&d.class).0);
+        let obbs: Vec<Obb> = dets.iter().map(Detection::obb).collect();
+        let tier = |d: &Detection| match self.selection(d) {
+            Selection::Selected => 3u8,
+            Selection::Review => 2,
+            Selection::Suggested => 1,
+            Selection::Hidden => 0,
+        };
+        let rank = |i: usize| {
+            let d = &dets[i];
+            (tier(d), d.score / self.thresholds(&d.class).0, obbs[i].area())
+        };
         let mut order: Vec<usize> = (0..dets.len()).collect();
-        order.sort_by(|&a, &b| rank(&dets[b]).partial_cmp(&rank(&dets[a])).expect("finite scores"));
+        order.sort_by(|&a, &b| rank(b).partial_cmp(&rank(a)).expect("finite scores"));
         let mut keep = vec![true; dets.len()];
         for (i, &a) in order.iter().enumerate() {
             if dets[a].class == FACE {
                 continue;
             }
-            let a_obb = dets[a].obb();
             keep[a] = !order[..i]
                 .iter()
-                .any(|&b| keep[b] && dets[b].class != FACE && covered(&a_obb, &dets[b].obb()));
+                .any(|&b| keep[b] && covered_by(&dets[a], &obbs[a], &dets[b], &obbs[b]));
         }
         dets.into_iter().zip(keep).filter_map(|(d, k)| k.then_some(d)).collect()
     }
@@ -818,11 +833,31 @@ fn view4(a: &ndarray::ArrayD<f32>, stride: u32) -> Result<ndarray::ArrayView4<'_
         .map_err(|e| Error::Shape(format!("stride {stride}: {e}")))
 }
 
-/// Share of `a`'s area inside `b` from which `a` counts as covered.
-const COVERED: f32 = 0.9;
+/// Share of `a`'s area inside `b` from which `a` counts as covered for
+/// non-body boxes (catches slightly taller/shifted tile fragments and
+/// cross-class duplicates while keeping wider full-field boxes intact).
+const COVERED: f32 = 0.78;
+/// Stricter coverage threshold between two body/avatar regions so adjacent
+/// people in a group photo are not merged away.
+const BODY_COVERED: f32 = 0.90;
 
-fn covered(a: &Obb, b: &Obb) -> bool {
-    a.share_inside(b) >= COVERED
+fn is_body_class(class: &str) -> bool {
+    class == "person" || class == "avatar"
+}
+
+fn covered_by(a: &Detection, a_obb: &Obb, b: &Detection, b_obb: &Obb) -> bool {
+    if a.class == FACE || b.class == FACE {
+        return false;
+    }
+    let a_body = is_body_class(&a.class);
+    let b_body = is_body_class(&b.class);
+    // `person` uses a silhouette contour mask rather than full-box fill, so a
+    // body/avatar box must never suppress distinct text/code boxes inside it.
+    if b_body && !a_body {
+        return false;
+    }
+    let thr = if a_body && b_body { BODY_COVERED } else { COVERED };
+    a_obb.share_inside(b_obb) >= thr
 }
 
 /// Class-wise greedy rotated NMS. Output is sorted by descending score.
@@ -1226,6 +1261,71 @@ mod tests {
         let got = det.drop_covered(named(vec![line.clone(), d(1, 0.35, [1.0, 0.0, 100.0, 20.0])]));
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].class, "b");
+    }
+
+    #[test]
+    fn drop_covered_suppresses_taller_fragments_preserves_wider_boxes_and_tiers_hidden() {
+        let meta = ModelMeta {
+            classes: vec!["id_number".into(), "organization".into(), "person".into()],
+            strides: vec![8, 16],
+            input_size: None,
+            shapes: vec![],
+            resolution: Resolution::Native,
+            obb: false,
+            calibration: None,
+        };
+        let mut det = Detector::new(meta, Box::new(Fake(Arc::default())));
+        let mk = |cid: usize, cls: &str, score: f32, bbox: [f32; 4]| Detection {
+            class: cls.into(),
+            class_id: cid,
+            score,
+            bbox,
+            angle: 0.0,
+        };
+        // Full MRZ line (h=80) with a slightly taller overlapping cross-class fragment (h=94 -> share_inside ~0.85)
+        // and a cross-class duplicate: both weaker fragments must be dropped.
+        let mrz = mk(0, "id_number", 0.75, [100.0, 100.0, 900.0, 180.0]);
+        let taller_frag = mk(1, "organization", 0.42, [250.0, 94.0, 650.0, 188.0]);
+        let dup_same = mk(1, "organization", 0.40, [105.0, 96.0, 880.0, 184.0]);
+        // High-score short box inside a lower-score wider full box must NOT drop the full box!
+        let short_hi = mk(1, "organization", 0.90, [0.0, 0.0, 100.0, 20.0]);
+        let full_lo = mk(0, "id_number", 0.55, [0.0, 0.0, 195.0, 20.0]);
+        // Text box inside a large `person` portrait must NOT be swallowed by `person`, even at high IoU.
+        let person = mk(2, "person", 0.85, [0.0, 300.0, 400.0, 800.0]);
+        let badge = mk(0, "id_number", 0.60, [50.0, 350.0, 350.0, 750.0]);
+        let got = det.drop_covered(vec![
+            short_hi.clone(),
+            person.clone(),
+            mrz.clone(),
+            badge.clone(),
+            full_lo.clone(),
+            taller_frag,
+            dup_same,
+        ]);
+        let bboxes: Vec<[f32; 4]> = got.iter().map(|x| x.bbox).collect();
+        assert_eq!(bboxes, vec![short_hi.bbox, person.bbox, mrz.bbox, badge.bbox, full_lo.bbox]);
+
+        // A low-score Hidden box of an enabled class must NEVER suppress a Suggested box of an off class.
+        det.set_off(["organization".into()]);
+        let suggested = mk(1, "organization", 0.95, [10.0, 10.0, 200.0, 50.0]);
+        let hidden_noise = mk(0, "id_number", 0.06, [10.0, 10.0, 200.0, 50.0]);
+        let got2 = det.drop_covered(vec![suggested.clone(), hidden_noise]);
+        assert_eq!(got2.len(), 1);
+        assert_eq!(got2[0].class, "organization");
+    }
+
+    #[test]
+    fn obb_clip_to_rect_trims_overhanging_edges_and_keeps_angle() {
+        let obb = Obb::from_cxcywha(20.0, 50.0, 100.0, 20.0, 0.0);
+        let c = obb.clip_to_rect(200.0, 100.0).unwrap();
+        assert_eq!(c.bbox, [0.0, 40.0, 70.0, 60.0]);
+        let rot = Obb::from_cxcywha(10.0, 50.0, 60.0, 20.0, 0.3);
+        let rc = rot.clip_to_rect(200.0, 100.0).unwrap();
+        assert!((rc.angle - 0.3).abs() < 1e-6);
+        let (cx, cy) = rc.center();
+        assert!(cx > 0.0 && cx < 200.0 && cy > 0.0 && cy < 100.0);
+        assert!(rc.size().0 < 45.0, "expected trimmed width, got {:?}", rc.size());
+        assert!(Obb::from_cxcywha(-50.0, 50.0, 20.0, 20.0, 0.3).clip_to_rect(200.0, 100.0).is_none());
     }
 
     #[test]

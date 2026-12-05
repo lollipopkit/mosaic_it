@@ -172,6 +172,67 @@ impl Obb {
         Self::from_cxcywha(cx.clamp(0.0, w), cy.clamp(0.0, h), bw, bh, self.angle)
     }
 
+    /// Clip this oriented box to `[0, w] x [0, h]` along its own axes, returning
+    /// the tightest same-angle enclosing OBB of the in-bounds polygon (so all
+    /// clipped in-bounds pixels stay covered without leaking edge triangles).
+    /// Returns `None` if no positive area remains inside the image.
+    pub fn clip_to_rect(&self, w: f32, h: f32) -> Option<Self> {
+        let (bw, bh) = self.size();
+        if bw <= 0.0 || bh <= 0.0 || w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        if self.is_axis_aligned() {
+            let x0 = self.bbox[0].clamp(0.0, w);
+            let y0 = self.bbox[1].clamp(0.0, h);
+            let x1 = self.bbox[2].clamp(0.0, w);
+            let y1 = self.bbox[3].clamp(0.0, h);
+            if x1 - x0 <= 1e-3 || y1 - y0 <= 1e-3 {
+                return None;
+            }
+            return Some(Self::from_xyxy([x0, y0, x1, y1]));
+        }
+        let mut poly: Vec<(f32, f32)> = self.corners().to_vec();
+        for (ax, ay, bx, by) in [
+            (0.0, 0.0, w, 0.0),
+            (w, 0.0, w, h),
+            (w, h, 0.0, h),
+            (0.0, h, 0.0, 0.0),
+        ] {
+            poly = clip_halfplane(&poly, ax, ay, bx, by);
+            if poly.is_empty() {
+                return None;
+            }
+        }
+        if polygon_area(&poly) <= 1e-3 {
+            return None;
+        }
+        let (sin, cos) = self.angle.sin_cos();
+        let (mut u_min, mut u_max) = (f32::INFINITY, f32::NEG_INFINITY);
+        let (mut v_min, mut v_max) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (x, y) in poly {
+            let u = x * cos + y * sin;
+            let v = -x * sin + y * cos;
+            u_min = u_min.min(u);
+            u_max = u_max.max(u);
+            v_min = v_min.min(v);
+            v_max = v_max.max(v);
+        }
+        let nw = (u_max - u_min).max(0.0);
+        let nh = (v_max - v_min).max(0.0);
+        if nw <= 1e-3 || nh <= 1e-3 {
+            return None;
+        }
+        let cu = 0.5 * (u_min + u_max);
+        let cv = 0.5 * (v_min + v_max);
+        Some(Self::from_cxcywha(
+            cu * cos - cv * sin,
+            cu * sin + cv * cos,
+            nw,
+            nh,
+            self.angle,
+        ))
+    }
+
     /// Clamp axis-aligned edges to `[0, w] x [0, h]` (legacy HBB parity).
     pub fn clamp_edges(&self, w: f32, h: f32) -> Self {
         Self::from_xyxy([

@@ -164,7 +164,12 @@ class _BoxEditorState extends State<BoxEditor> {
 
   _Grab? _grab;
   bool _recorded = false;
+  bool _tapping = false;
   final _pointers = <int>{};
+
+  /// Tracks overlapping boxes already cycled past at a tap position so repeated
+  /// taps at the same spot reach every box underneath cleanly.
+  ({Shot shot, Offset pos, Set<EditBox> skipped})? _tapCycle;
 
   /// Two or more fingers down: the view zooms and pans.
   bool get _multi => _pointers.length > 1;
@@ -184,6 +189,9 @@ class _BoxEditorState extends State<BoxEditor> {
   /// Screen pixels above the top edge where the rotation handle sits.
   static const _rotateStem = 24.0;
 
+  /// Screen pixels a drag on the active box must travel before moving starts,
+  /// preventing finger jitter during a long-press from editing the active box.
+  static const _moveSlop = 4.0;
   /// Angles within ~3 deg of horizontal snap cleanly to 0 when rotating.
   static const _snapRad = 0.052;
   static const _minScale = 0.05, _maxScale = 16.0;
@@ -200,6 +208,7 @@ class _BoxEditorState extends State<BoxEditor> {
     if (old.session != widget.session) {
       old.session.removeListener(_changed);
       widget.session.addListener(_changed);
+      _tapCycle = null;
     }
   }
 
@@ -215,6 +224,7 @@ class _BoxEditorState extends State<BoxEditor> {
   }
 
   void _changed() {
+    if (!_tapping) _tapCycle = null;
     if (_fittedFor?.$1 != _size) _fittedFor = null;
     setState(() {});
   }
@@ -304,8 +314,6 @@ class _BoxEditorState extends State<BoxEditor> {
       ..scaleByDouble(zoom, zoom, zoom, 1);
   }
 
-  static double _area(Rect r) => r.width * r.height;
-
   /// The below-threshold detections a tap on an empty spot adds (not drawn:
   /// most are noise): not where a box already is (a weaker duplicate of it,
   /// or one a tap has added).
@@ -314,13 +322,53 @@ class _BoxEditorState extends State<BoxEditor> {
       if (!_covered(h)) h,
   ];
 
-  /// Smallest box under [p]: nested boxes stay reachable.
+  /// Boxes under [p] ordered for tap selection with a strict total order:
+  /// sort by area ascending, group adjacent comparable-area boxes (within 2x
+  /// of the group's smallest area), and rank each group by selected first,
+  /// then higher score, then smaller area.
+  List<EditBox> _hitsAt(Offset p) {
+    final hits = [
+      for (final b in _shot.boxes)
+        if (b.containsPoint(p)) b,
+    ];
+    if (hits.length <= 1) return hits;
+    hits.sort((a, b) => a.area.compareTo(b.area));
+    final out = <EditBox>[];
+    var i = 0;
+    while (i < hits.length) {
+      final anchor = hits[i].area;
+      var j = i + 1;
+      while (j < hits.length &&
+          (anchor <= 0 ? hits[j].area <= 0 : hits[j].area <= anchor * 2.0)) {
+        j++;
+      }
+      final group = hits.sublist(i, j)
+        ..sort((a, b) {
+          if (a.selected != b.selected) return a.selected ? -1 : 1;
+          final sa = a.score ?? 1.0;
+          final sb = b.score ?? 1.0;
+          final sc = sb.compareTo(sa);
+          if (sc != 0) return sc;
+          return a.area.compareTo(b.area);
+        });
+      out.addAll(group);
+      i = j;
+    }
+    return out;
+  }
 
-  EditBox? _hit(Offset p, {List<EditBox>? among}) {
+  /// Highest-confidence hidden candidate under [p] (breaking ties by smaller
+  /// area) so tapping an unboxed region never grabs a tiny noise fragment.
+  EditBox? _hitHidden(Offset p) {
     EditBox? best;
-    for (final b in among ?? _shot.boxes) {
-      if (b.containsPoint(p) &&
-          (best == null || _area(b.rect) < _area(best.rect))) {
+    for (final b in _offered) {
+      if (!b.containsPoint(p)) continue;
+      if (best == null) {
+        best = b;
+        continue;
+      }
+      final sc = (b.score ?? 0.0).compareTo(best.score ?? 0.0);
+      if (sc > 0 || (sc == 0 && b.area < best.area)) {
         best = b;
       }
     }
@@ -389,6 +437,11 @@ class _BoxEditorState extends State<BoxEditor> {
       return;
     }
     final p = e.localPosition;
+    // Ignore tiny finger jitter before starting a move so a long-press on the
+    // active box never edits it or drops its silhouette mask.
+    if (!_recorded && g is _Move && (p - g.start).distance < _moveSlop / _zoom) {
+      return;
+    }
     // Only a real change goes into the history; a tap does not.
     if (!_recorded && g is! _Draw) {
       _s.record();
@@ -490,6 +543,8 @@ class _BoxEditorState extends State<BoxEditor> {
   void _end({required bool cancel}) {
     final g = _grab;
     if (g == null) return;
+    final wasRecorded = _recorded;
+    _recorded = false;
     setState(() => _grab = null);
     if (g is _Draw) {
       final r = g.rect;
@@ -505,7 +560,8 @@ class _BoxEditorState extends State<BoxEditor> {
       _shot.boxes.add(b);
       _s.changed();
       if (b.className == 'person') widget.onNeedMask?.call(b);
-    } else if (_recorded) {
+    } else if (wasRecorded) {
+      _tapCycle = null;
       _s.changed();
       final edited = switch (g) {
         _Move(:final box) => box,
@@ -523,48 +579,85 @@ class _BoxEditorState extends State<BoxEditor> {
 
   void _tap(TapUpDetails d) {
     final p = d.localPosition;
-    final shown = _hit(p);
+    final hits = _hitsAt(p);
+    var shown = hits.isEmpty ? null : hits.first;
+    var activeCycle = _tapCycle;
+    if (activeCycle != null &&
+        (activeCycle.shot != _shot ||
+            (activeCycle.pos - p).distance > 14.0 / _zoom)) {
+      activeCycle = null;
+    }
+    // When multiple boxes overlap at `p`, skip boxes already cycled past on
+    // previous taps at this spot so every overlapping box stays reachable.
+    if (hits.length > 1 && activeCycle != null) {
+      final next = hits.where((h) => !activeCycle!.skipped.contains(h));
+      if (next.isNotEmpty) {
+        shown = next.first;
+      } else {
+        activeCycle = null;
+        shown = hits.first;
+      }
+    }
     if (widget.merging) {
+      _tapCycle = null;
       widget.onMergePick?.call(shown);
       return;
     }
     if (shown == null) {
+      _tapCycle = null;
       _s.active = null;
-      final low = _hit(p, among: _offered);
+      final low = _hitHidden(p);
       if (low == null) return;
-      _s.record();
-      final added = EditBox(
-        rect: low.rect,
-        angle: low.angle,
-        className: low.className,
-        score: low.score,
-        selected: true,
-        source: BoxSource.tapped,
-      );
-      _shot.boxes.add(added);
-      _s.changed();
-      if (added.className == 'person') widget.onNeedMask?.call(added);
+      _tapping = true;
+      try {
+        _s.record();
+        final added = EditBox(
+          rect: low.rect,
+          angle: low.angle,
+          className: low.className,
+          score: low.score,
+          selected: true,
+          source: BoxSource.tapped,
+        );
+        _shot.boxes.add(added);
+        _s.changed();
+        if (added.className == 'person') widget.onNeedMask?.call(added);
+      } finally {
+        _tapping = false;
+      }
       return;
     }
     final b = shown;
-    _s.record();
-    if (b.source == BoxSource.tapped) {
-      // Added by a tap, so a tap takes it away again.
-      _shot.boxes.remove(b);
+    _tapping = true;
+    try {
+      _s.record();
+      if (b.source == BoxSource.tapped) {
+        // Added by a tap, so a tap takes it away again.
+        _tapCycle = null;
+        _shot.boxes.remove(b);
+        _s.active = null;
+        _s.changed();
+        return;
+      }
+      // A value over several lines is redacted whole.
+      final on = !b.selected;
+      if (hits.length > 1) {
+        final skipped = {...?activeCycle?.skipped, b};
+        _tapCycle = (shot: _shot, pos: p, skipped: skipped);
+      } else {
+        _tapCycle = null;
+      }
+      for (final x in _s.groupOf(b)) {
+        x.selected = on;
+        if (on && x.className == 'person' && x.mask == null) {
+          widget.onNeedMask?.call(x);
+        }
+      }
       _s.active = null;
       _s.changed();
-      return;
+    } finally {
+      _tapping = false;
     }
-    // A value over several lines is redacted whole.
-    final on = !b.selected;
-    for (final x in _s.groupOf(b)) {
-      x.selected = on;
-      if (on && x.className == 'person' && x.mask == null) {
-        widget.onNeedMask?.call(x);
-      }
-    }
-    _s.active = null;
-    _s.changed();
   }
 
   /// A box of the shot already covers most of [line].
@@ -572,8 +665,13 @@ class _BoxEditorState extends State<BoxEditor> {
       _shot.boxes.any((b) => line.shareInside(b) > 0.6);
 
   void _longPress(LongPressStartDetails d) {
-    final b = _hit(d.localPosition);
-    if (b == null) return;
+    if (_grab != null && _recorded) return;
+    _grab = null;
+    _tapCycle = null;
+    final hits = _hitsAt(d.localPosition);
+    if (hits.isEmpty) return;
+    final idx = _s.active == null ? -1 : hits.indexOf(_s.active!);
+    final b = idx >= 0 ? hits[(idx + 1) % hits.length] : hits.first;
     _s.active = b;
     final onScreen = MatrixUtils.transformRect(_view.value, b.boundingRect);
     widget.onLongPress?.call(b, onScreen);
@@ -712,23 +810,26 @@ class _BoxPainter extends CustomPainter {
         Paint()..filterQuality = FilterQuality.none,
       );
     }
-    // Selected: the fill and the class colour around it. Not selected: a
-    // dashed suggestion.
-    for (final b in boxes) {
-      final c = classColor(b.className);
-      _withRotation(canvas, b, () {
-        if (b.selected) {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(b.rect.inflate(px), Radius.circular(3 * px)),
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5 * px
-              ..color = c,
-          );
-        } else {
-          drawDashedRect(canvas, b.rect, c, px, 1.5);
-        }
-      });
+    // Paint unselected dashed suggestions underneath selected solid borders so
+    // low-confidence outlines never obscure active redactions.
+    for (final selectedPass in const [false, true]) {
+      for (final b in boxes) {
+        if (b.selected != selectedPass) continue;
+        final c = classColor(b.className);
+        _withRotation(canvas, b, () {
+          if (b.selected) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(b.rect.inflate(px), Radius.circular(3 * px)),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.5 * px
+                ..color = c,
+            );
+          } else {
+            drawDashedRect(canvas, b.rect, c.withValues(alpha: 0.55), px, 1.5);
+          }
+        });
+      }
     }
     if (active case final a?) {
       final c = classColor(a.className);

@@ -156,6 +156,9 @@ pub struct ExportOutcome {
 
 /// Pixels added around every redacted rect.
 const PAD: f32 = 4.0;
+/// Floor for below-review tap-to-add candidates (`Detected::hidden`) so
+/// background noise never crowds out real missed regions.
+const HIDDEN_MIN_SCORE: f32 = 0.20;
 
 fn region(d: &Detection, state: RegionState) -> Region {
     Region {
@@ -375,8 +378,17 @@ impl Session {
                 ..Default::default()
             };
             let cands = det.candidates_for(&img, opts.min_score, camera_photo)?;
-            let (hidden, regions) = det
-                .detections(&cands, &opts)?
+            let min_review = det
+                .classes()
+                .iter()
+                .map(|c| det.thresholds(c).1)
+                .fold(HIDDEN_MIN_SCORE, f32::min);
+            let ui_opts = DetectOptions {
+                min_score: HIDDEN_MIN_SCORE.min(min_review).max(opts.min_score),
+                ..opts
+            };
+            let (mut hidden, regions) = det
+                .detections(&cands, &ui_opts)?
                 .iter()
                 .map(|d| match det.selection(d) {
                     Selection::Selected => region(d, RegionState::Selected),
@@ -385,6 +397,7 @@ impl Session {
                     Selection::Hidden => region(d, RegionState::Hidden),
                 })
                 .partition::<Vec<_>, _>(|r| matches!(r.state, RegionState::Hidden));
+            hidden.retain(|r| r.score >= HIDDEN_MIN_SCORE);
             (cands, regions, hidden)
         };
         // Compute silhouette contour masks for active (`Selected`/`Review`) `person`
