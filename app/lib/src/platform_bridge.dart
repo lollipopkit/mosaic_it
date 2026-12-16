@@ -26,7 +26,11 @@ class PlatformBridge {
 
   /// Whether this OS has a native `copyImage` handler wired up.
   static bool get supportsCopyImage =>
-      Platform.isIOS || Platform.isAndroid || Platform.isMacOS;
+      Platform.isIOS ||
+      Platform.isAndroid ||
+      Platform.isMacOS ||
+      Platform.isLinux ||
+      Platform.isWindows;
 
   static void ensureInitialized() {
     if (_initialized) return;
@@ -109,6 +113,20 @@ class PlatformBridge {
       return false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Reads image(s) from the system clipboard and returns local file paths
+  /// ready to pass into the editor. Returns empty when no image is available.
+  static Future<List<String>> readClipboardImages() async {
+    ensureInitialized();
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('readClipboardImage');
+      return _parsePaths(raw);
+    } on MissingPluginException {
+      return const [];
+    } catch (_) {
+      return const [];
     }
   }
 

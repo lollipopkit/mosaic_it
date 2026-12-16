@@ -635,6 +635,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => '全部标为误检';
+
+  @override
+  String get tileLargeImages => '大图切片识别';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return '大图处理（$width×$height）';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => '缩放整图（仅本次）';
+
+  @override
+  String get largeImageTileOnce => '切片识别（仅本次）';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count 块';
+  }
+
+  @override
+  String get pasteImage => '粘贴图片';
+
+  @override
+  String get noClipboardImage => '剪贴板中没有图片';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1269,4 +1294,29 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get feedbackMarkAllFp => '全部標為誤檢';
+
+  @override
+  String get tileLargeImages => '大圖切片辨識';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return '大圖處理（$width×$height）';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => '縮放整圖（僅本次）';
+
+  @override
+  String get largeImageTileOnce => '切片辨識（僅本次）';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count 塊';
+  }
+
+  @override
+  String get pasteImage => '貼上圖片';
+
+  @override
+  String get noClipboardImage => '剪貼簿中沒有圖片';
 }

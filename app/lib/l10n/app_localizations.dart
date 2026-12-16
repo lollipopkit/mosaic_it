@@ -1170,6 +1170,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark all'**
   String get feedbackMarkAllFp;
+
+  /// Settings toggle to tile oversized/ultra-long images into overlapping windows instead of fitting in one uncropped pass.
+  ///
+  /// In en, this message translates to:
+  /// **'Tile large images'**
+  String get tileLargeImages;
+
+  /// Title of the one-time sheet shown when opening an oversized image.
+  ///
+  /// In en, this message translates to:
+  /// **'Large image ({width}×{height})'**
+  String largeImageTitle(int width, int height);
+
+  /// One-time choice to scale an oversized image to fit in one uncropped pass.
+  ///
+  /// In en, this message translates to:
+  /// **'Scale whole image (once)'**
+  String get largeImageDownscaleOnce;
+
+  /// One-time choice to split an oversized image into overlapping tiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Tile image (once)'**
+  String get largeImageTileOnce;
+
+  /// Tile count subtitle for the one-time tiling option.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tiles'**
+  String largeImageTileCount(int count);
+
+  /// Button and tooltip to import an image from the system clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste image'**
+  String get pasteImage;
+
+  /// Toast shown when pasting from clipboard finds no image.
+  ///
+  /// In en, this message translates to:
+  /// **'No image in clipboard'**
+  String get noClipboardImage;
 }
 
 class _AppLocalizationsDelegate

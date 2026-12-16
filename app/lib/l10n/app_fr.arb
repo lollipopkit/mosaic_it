@@ -173,5 +173,12 @@
   "feedbackFpHint": "Touchez les cadres gris en pointillés pour les signaler comme faux positifs",
   "feedbackMarkAllFp": "Tout marquer",
   "contourMask": "Masque de contour",
-  "boxMask": "Masque rectangulaire"
+  "boxMask": "Masque rectangulaire",
+  "tileLargeImages": "Découper les grandes images",
+  "largeImageTitle": "Grande image ({width}×{height})",
+  "largeImageDownscaleOnce": "Redimensionner l’image (une fois)",
+  "largeImageTileOnce": "Découper en tuiles (une fois)",
+  "largeImageTileCount": "{count} tuiles",
+  "pasteImage": "Coller une image",
+  "noClipboardImage": "Aucune image dans le presse-papiers"
 }

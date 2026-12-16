@@ -299,15 +299,17 @@ class Shot {
     this.boxes, {
     this.hidden = const [],
     this.cameraPhoto = false,
+    this.tileLarge,
   });
 
   /// [image] with what the model found on it.
-  factory Shot.detected(File image, Detected d) => Shot(
+  factory Shot.detected(File image, Detected d, {bool? tileLarge}) => Shot(
     image,
     Size(d.width.toDouble(), d.height.toDouble()),
     d.regions.map(EditBox.fromRegion).toList(),
     hidden: d.hidden.map(EditBox.fromRegion).toList(),
     cameraPhoto: d.cameraPhoto,
+    tileLarge: tileLarge,
   );
 
   /// Detections below the review threshold: outlined in the redact editor,
@@ -319,6 +321,10 @@ class Shot {
 
   /// A camera photo, outside the screenshot domain the model is calibrated on.
   final bool cameraPhoto;
+
+  /// Tiling mode active when this shot was detected, forwarded to export
+  /// self-check so cache misses match the detection pass.
+  final bool? tileLarge;
 
   /// Pixels; box coordinates use it.
   final Size size;

@@ -35,9 +35,22 @@ Future<List<PixelRect>> findSimilarRegions({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Session>>
 abstract class Session implements RustOpaqueInterface {
+  /// Inspects image header dimensions + EXIF without decoding pixels and
+  /// returns an advisory if the image is oversized enough to offer a one-time
+  /// downscale vs tiling choice.
+  Future<ImageAdvice?> checkLargeImage({required String imagePath});
+
   /// Detections to show (pre-selected ones and the review band) and the
   /// hidden ones below it.
   Future<Detected> detect({required String imagePath});
+
+  /// Like [`Session::detect`], with an optional one-time `tile_large` override
+  /// (`Some(true)` = tile this image once, `Some(false)` = downscale whole
+  /// image once, `None` = use session default).
+  Future<Detected> detectWithOptions({
+    required String imagePath,
+    bool? tileLarge,
+  });
 
   /// The model files' hashes, read from disk on first call. The app replaces
   /// the files only together with the session, so they match what was loaded.
@@ -66,10 +79,11 @@ abstract class Session implements RustOpaqueInterface {
     required bool force,
     int? maxSide,
     int? jpegQuality,
+    bool? tileLarge,
   });
 
   /// Computes a person silhouette contour mask inside `rect` on demand
-  /// (for manually drawn or tapped `person` boxes).
+  /// (for manually drawn, edited, or tapped `person` boxes).
   Future<RegionMaskData?> segmentRegion({
     required String imagePath,
     required PixelRect rect,
@@ -80,6 +94,10 @@ abstract class Session implements RustOpaqueInterface {
 
   /// Scales every class's thresholds: low pre-selects more, high less.
   void setThreshold({required ThresholdPreset preset});
+
+  /// Sets the default tiling mode for oversized/ultra-long images (`false` =
+  /// single uncropped pass by default; `true` = overlapping tiling).
+  void setTileLarge({required bool enabled});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VideoProject>>
@@ -284,6 +302,43 @@ class FrameCheck {
           runtimeType == other.runtimeType &&
           frame == other.frame &&
           surviving == other.surviving;
+}
+
+/// Advisory returned when an image exceeds the single-pass input window enough
+/// that the user may choose downscale vs tiling once for this image.
+class ImageAdvice {
+  final int width;
+  final int height;
+  final int tileCount;
+  final int fittedWidth;
+  final int fittedHeight;
+
+  const ImageAdvice({
+    required this.width,
+    required this.height,
+    required this.tileCount,
+    required this.fittedWidth,
+    required this.fittedHeight,
+  });
+
+  @override
+  int get hashCode =>
+      width.hashCode ^
+      height.hashCode ^
+      tileCount.hashCode ^
+      fittedWidth.hashCode ^
+      fittedHeight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageAdvice &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          tileCount == other.tileCount &&
+          fittedWidth == other.fittedWidth &&
+          fittedHeight == other.fittedHeight;
 }
 
 /// BLAKE3 of the weights and of the sidecar: which release

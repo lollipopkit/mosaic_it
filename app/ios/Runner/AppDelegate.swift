@@ -362,6 +362,106 @@ import UniformTypeIdentifiers
     }
   }
 
+  private func readClipboardImages(completion: @escaping ([String]) -> Void) {
+    let pb = UIPasteboard.general
+    // Metadata-only check avoids triggering iOS 16+ paste permission banners
+    // when the clipboard contains text or is empty.
+    guard pb.hasImages else {
+      completion([])
+      return
+    }
+    let launchDir = launchIncomingDir
+
+    // Single snapshot read of all pasteboard items (at most ONE iOS 16+ paste
+    // prompt) so mixed multi-item clipboards (e.g. PNG item 0 + JPEG item 1)
+    // keep every image without duplicating alternate representations.
+    let items = pb.items
+    let preferredTypes: [(String, String, Bool)] = [
+      (UTType.png.identifier, "png", true),
+      (UTType.jpeg.identifier, "jpg", true),
+      (UTType.webP.identifier, "webp", true),
+      (UTType.heic.identifier, "heic", false),
+      (UTType.heif.identifier, "heif", false),
+      (UTType.tiff.identifier, "tiff", false),
+    ]
+
+    enum ClipboardEntry {
+      case raw(Data, String, Bool)
+      case image(UIImage)
+    }
+
+    var entries: [ClipboardEntry] = []
+    for item in items {
+      var matched = false
+      for (typeId, ext, isDirect) in preferredTypes {
+        if let data = item[typeId] as? Data,
+           !data.isEmpty,
+           Int64(data.count) <= Self.maxIncomingBytes
+        {
+          entries.append(.raw(data, ext, isDirect))
+          matched = true
+          break
+        }
+        if let image = item[typeId] as? UIImage {
+          entries.append(.image(image))
+          matched = true
+          break
+        }
+      }
+      if !matched, let fallbackImage = item.values.first(where: { $0 is UIImage }) as? UIImage {
+        entries.append(.image(fallbackImage))
+      }
+    }
+
+    guard !entries.isEmpty else {
+      completion([])
+      return
+    }
+
+    incomingQueue.async {
+      let paths = entries.compactMap { entry -> String? in
+        autoreleasepool {
+          switch entry {
+          case let .raw(data, ext, isDirect):
+            guard let written = Self.writeClipboardBytes(data, ext: ext, in: launchDir) else {
+              return nil
+            }
+            if isDirect {
+              return written
+            }
+            return Self.prepareIncomingImage(URL(fileURLWithPath: written), in: launchDir)
+          case let .image(image):
+            // Render upright pixels so UIImage.imageOrientation is baked in.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            format.opaque = false
+            format.preferredRange = .standard
+            let upright = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+              image.draw(in: CGRect(origin: .zero, size: image.size))
+            }
+            guard let png = upright.pngData(),
+                  Int64(png.count) <= Self.maxIncomingBytes
+            else { return nil }
+            return Self.writeClipboardBytes(png, ext: "png", in: launchDir)
+          }
+        }
+      }
+      DispatchQueue.main.async { completion(paths) }
+    }
+  }
+
+  private static func writeClipboardBytes(_ data: Data, ext: String, in dir: URL) -> String? {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let dst = dir.appendingPathComponent(uniqueFileName(stem: "clipboard", ext: ext))
+    do {
+      try data.write(to: dst, options: .atomic)
+      return dst.path
+    } catch {
+      try? FileManager.default.removeItem(at: dst)
+      return nil
+    }
+  }
+
   private static func saveImageToPhotos(path: String, completion: @escaping (Bool) -> Void) {
     let url = URL(fileURLWithPath: path)
     guard FileManager.default.fileExists(atPath: url.path) else {
@@ -506,6 +606,14 @@ import UniformTypeIdentifiers
         let typeId = (ext == "jpg" || ext == "jpeg") ? UTType.jpeg.identifier : UTType.png.identifier
         UIPasteboard.general.setData(data, forPasteboardType: typeId)
         result(true)
+      case "readClipboardImage":
+        guard let self else {
+          result([String]())
+          return
+        }
+        self.readClipboardImages { paths in
+          result(paths)
+        }
       case "saveImage":
         guard
           let args = call.arguments as? [String: Any],

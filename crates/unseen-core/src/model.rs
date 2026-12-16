@@ -127,6 +127,24 @@ pub fn load_image(path: &Path) -> Result<RgbImage> {
     Ok(img.to_rgb8())
 }
 
+/// Reads `(width, height)` after EXIF orientation from the image header without
+/// decoding pixels. Matches [`load_image`] dimensions.
+pub fn image_dimensions(path: &Path) -> Result<(u32, u32)> {
+    use image::{ImageDecoder, metadata::Orientation};
+    let fail = |e: &dyn std::fmt::Display| Error::Image(format!("{}: {e}", path.display()));
+    let reader = image::ImageReader::open(path).map_err(|e| fail(&e))?;
+    let reader = reader.with_guessed_format().map_err(|e| fail(&e))?;
+    let mut decoder = reader.into_decoder().map_err(|e| fail(&e))?;
+    let (w, h) = decoder.dimensions();
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    match orientation {
+        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH => {
+            Ok((h, w))
+        }
+        _ => Ok((w, h)),
+    }
+}
+
 /// The file carries a camera make or model in its EXIF, as photos do and
 /// screenshots do not. Reads only the header. The detector is calibrated on
 /// screenshots, so callers warn when this is true.
@@ -286,8 +304,10 @@ mod tests {
 
         let tmp = std::env::temp_dir().join(format!("unseen-exif-test-{}.jpg", std::process::id()));
         std::fs::write(&tmp, &with_exif).unwrap();
+        let dims = image_dimensions(&tmp).unwrap();
         let loaded = load_image(&tmp).unwrap();
         let _ = std::fs::remove_file(&tmp);
+        assert_eq!(dims, (2, 4));
         assert_eq!(loaded.dimensions(), (2, 4));
     }
 }

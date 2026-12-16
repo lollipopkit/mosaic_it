@@ -66,6 +66,7 @@ void main() {
         return switch (call.method) {
           'pickMedia' => ['/tmp/picked.jpg', ''],
           'copyImage' => true,
+          'readClipboardImage' => ['/tmp/pasted.png', '', 42],
           'saveImage' => true,
           'prepareImage' => '/tmp/converted.jpg',
           _ => null,
@@ -78,6 +79,7 @@ void main() {
       );
       expect(calls['pickMedia'], {'multiple': false, 'allowVideo': false});
       expect(await PlatformBridge.copyImageToClipboard('/tmp/out.png'), isTrue);
+      expect(await PlatformBridge.readClipboardImages(), ['/tmp/pasted.png']);
       expect(await PlatformBridge.saveImageToPhotos('/tmp/out.png'), isTrue);
 
       // Native formats pass through without calling native bridge.

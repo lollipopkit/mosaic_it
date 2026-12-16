@@ -647,4 +647,30 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Marcar tudo';
+
+  @override
+  String get tileLargeImages => 'Dividir imagens grandes';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Imagem grande ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce =>
+      'Redimensionar imagem inteira (desta vez)';
+
+  @override
+  String get largeImageTileOnce => 'Dividir em blocos (desta vez)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count blocos';
+  }
+
+  @override
+  String get pasteImage => 'Colar imagem';
+
+  @override
+  String get noClipboardImage => 'Nenhuma imagem na área de transferência';
 }

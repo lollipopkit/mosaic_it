@@ -2,9 +2,13 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
+#include <cstdint>
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -23,11 +27,17 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void SetupPlatformChannel();
+
   // The project to run.
   flutter::DartProject project_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      platform_channel_;
+  std::wstring clipboard_dir_;
+  uint64_t clipboard_seq_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

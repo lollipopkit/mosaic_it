@@ -173,5 +173,12 @@
   "feedbackFpHint": "Ketuk kotak putus-putus abu-abu untuk menandainya sebagai positif palsu",
   "feedbackMarkAllFp": "Tandai semua",
   "contourMask": "Masker kontur",
-  "boxMask": "Masker persegi panjang"
+  "boxMask": "Masker persegi panjang",
+  "tileLargeImages": "Bagi gambar besar",
+  "largeImageTitle": "Gambar besar ({width}×{height})",
+  "largeImageDownscaleOnce": "Skalakan gambar utuh (sekali ini)",
+  "largeImageTileOnce": "Bagi menjadi ubin (sekali ini)",
+  "largeImageTileCount": "{count} ubin",
+  "pasteImage": "Tempel gambar",
+  "noClipboardImage": "Tidak ada gambar di papan klip"
 }

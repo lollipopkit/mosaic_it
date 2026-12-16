@@ -655,4 +655,29 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'علامت‌گذاری همه';
+
+  @override
+  String get tileLargeImages => 'تکه‌بندی تصاویر بزرگ';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'تصویر بزرگ ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'مقیاس‌بندی کل تصویر (فقط این بار)';
+
+  @override
+  String get largeImageTileOnce => 'تکه‌بندی تصویر (فقط این بار)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count تکه';
+  }
+
+  @override
+  String get pasteImage => 'جای‌گذاری تصویر';
+
+  @override
+  String get noClipboardImage => 'تصویری در کلیپ‌بورد نیست';
 }

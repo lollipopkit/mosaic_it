@@ -94,6 +94,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   ExportResult dco_decode_box_autoadd_export_result(dynamic raw);
 
   @protected
@@ -101,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FrameCheck dco_decode_box_autoadd_frame_check(dynamic raw);
+
+  @protected
+  ImageAdvice dco_decode_box_autoadd_image_advice(dynamic raw);
 
   @protected
   PixelRect dco_decode_box_autoadd_pixel_rect(dynamic raw);
@@ -148,6 +154,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  ImageAdvice dco_decode_image_advice(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -187,10 +196,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   ExportResult? dco_decode_opt_box_autoadd_export_result(dynamic raw);
 
   @protected
   FrameCheck? dco_decode_opt_box_autoadd_frame_check(dynamic raw);
+
+  @protected
+  ImageAdvice? dco_decode_opt_box_autoadd_image_advice(dynamic raw);
 
   @protected
   RegionMaskData? dco_decode_opt_box_autoadd_region_mask_data(dynamic raw);
@@ -316,6 +331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   ExportResult sse_decode_box_autoadd_export_result(
     SseDeserializer deserializer,
   );
@@ -325,6 +343,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FrameCheck sse_decode_box_autoadd_frame_check(SseDeserializer deserializer);
+
+  @protected
+  ImageAdvice sse_decode_box_autoadd_image_advice(SseDeserializer deserializer);
 
   @protected
   PixelRect sse_decode_box_autoadd_pixel_rect(SseDeserializer deserializer);
@@ -376,6 +397,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  ImageAdvice sse_decode_image_advice(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -419,12 +443,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   ExportResult? sse_decode_opt_box_autoadd_export_result(
     SseDeserializer deserializer,
   );
 
   @protected
   FrameCheck? sse_decode_opt_box_autoadd_frame_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImageAdvice? sse_decode_opt_box_autoadd_image_advice(
     SseDeserializer deserializer,
   );
 
@@ -569,6 +601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_export_result(
     ExportResult self,
     SseSerializer serializer,
@@ -580,6 +615,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_frame_check(
     FrameCheck self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_image_advice(
+    ImageAdvice self,
     SseSerializer serializer,
   );
 
@@ -639,6 +680,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_image_advice(ImageAdvice self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -701,6 +745,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_export_result(
     ExportResult? self,
     SseSerializer serializer,
@@ -709,6 +756,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_frame_check(
     FrameCheck? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_image_advice(
+    ImageAdvice? self,
     SseSerializer serializer,
   );
 

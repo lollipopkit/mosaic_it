@@ -2,6 +2,7 @@ package com.lollipopkit.unseen
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentValues
@@ -178,6 +179,27 @@ class MainActivity : FlutterActivity() {
                             val ok = staged != null && setClipboardImage(staged)
                             result.success(ok)
                         }
+                    }
+                }
+                "readClipboardImage" -> {
+                    if (ioExecutor.isShutdown) {
+                        result.success(emptyList<String>())
+                        return@setMethodCallHandler
+                    }
+                    val snapshot = readClipboardCandidateUris()
+                    if (snapshot.first.isEmpty()) {
+                        result.success(emptyList<String>())
+                        return@setMethodCallHandler
+                    }
+                    val (uris, clipHasImageMime) = snapshot
+                    ioExecutor.execute {
+                        val copied = try {
+                            uris.filter { isClipboardImageUri(it, clipHasImageMime) }
+                                .mapNotNull(::copyUriToIncomingCache)
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                        runOnUiThread { result.success(copied) }
                     }
                 }
                 "saveImage" -> {
@@ -359,9 +381,16 @@ class MainActivity : FlutterActivity() {
                 }
                 val target = File(dir, uniqueFileName(stem, safeExt))
                 dst = target
-                contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { output -> input.copyTo(output, 65536) }
-                } ?: return null
+                val ok = contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output ->
+                        val limit = if (isVideo) Long.MAX_VALUE else MAX_INCOMING_BYTES
+                        copyBounded(input, output, limit)
+                    }
+                } ?: false
+                if (!ok) {
+                    target.delete()
+                    return null
+                }
                 return target.absolutePath
             }
             // Prefer a seekable FileDescriptor (Android 10+ HEIF EXIF parser requires seeking),
@@ -511,6 +540,68 @@ class MainActivity : FlutterActivity() {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun copyBounded(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        maxBytes: Long,
+    ): Boolean {
+        val buf = ByteArray(65536)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) return true
+            total += n
+            if (total > maxBytes) return false
+            output.write(buf, 0, n)
+        }
+    }
+
+    /**
+     * Reads candidate URIs from [ClipboardManager] on the main thread without
+     * doing any ContentProvider IPC. Checks [ClipboardManager.getPrimaryClipDescription]
+     * first so Android 12+ does not show a paste toast on plain-text clipboards.
+     */
+    private fun readClipboardCandidateUris(): Pair<List<Uri>, Boolean> {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            ?: return emptyList<Uri>() to false
+        val desc = runCatching { cm.primaryClipDescription }.getOrNull()
+            ?: return emptyList<Uri>() to false
+        var clipHasImageMime = false
+        var maybeHasUri = false
+        for (i in 0 until desc.mimeTypeCount) {
+            val mt = desc.getMimeType(i)?.lowercase().orEmpty()
+            if (mt.startsWith("image/")) {
+                clipHasImageMime = true
+                maybeHasUri = true
+            } else if (
+                mt == ClipDescription.MIMETYPE_TEXT_URILIST ||
+                mt == "*/*" ||
+                mt == "application/octet-stream"
+            ) {
+                maybeHasUri = true
+            }
+        }
+        if (!maybeHasUri) return emptyList<Uri>() to false
+        val clip = runCatching { cm.primaryClip }.getOrNull()
+            ?: return emptyList<Uri>() to false
+        val uris = buildList {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let(::add)
+            }
+        }
+        return uris to clipHasImageMime
+    }
+
+    private fun isClipboardImageUri(uri: Uri, clipHasImageMime: Boolean): Boolean {
+        val mime = runCatching { contentResolver.getType(uri)?.lowercase().orEmpty() }.getOrDefault("")
+        if (mime.startsWith("image/")) return true
+        if (mime.isNotEmpty() && mime != "application/octet-stream") return false
+        val (displayName, _) = queryMeta(uri)
+        val ext = guessExtension(displayName, "")
+        if (ext in CLIPBOARD_IMAGE_EXTS) return true
+        return clipHasImageMime && ext.isEmpty()
     }
 
     private fun setClipboardImage(file: File): Boolean {
@@ -689,6 +780,9 @@ class MainActivity : FlutterActivity() {
         val ICON_PREFIX = MainActivity::class.java.name.substringBeforeLast('.') + ".icon."
         val NATIVE_IMAGE_MIMES = setOf("image/png", "image/jpeg", "image/jpg", "image/webp")
         val NATIVE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp")
+        val CLIPBOARD_IMAGE_EXTS = setOf(
+            "png", "jpg", "jpeg", "webp", "heic", "heif", "bmp", "tif", "tiff", "gif",
+        )
         val VIDEO_EXTS = setOf(
             "mp4", "mov", "m4v", "mkv", "webm", "avi",
             "3gp", "3g2", "mpg", "mpeg", "ts",

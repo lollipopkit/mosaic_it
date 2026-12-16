@@ -173,5 +173,12 @@
   "feedbackFpHint": "Toca los recuadros grises discontinuos para marcarlos como falso positivo",
   "feedbackMarkAllFp": "Marcar todos",
   "contourMask": "Máscara de contorno",
-  "boxMask": "Máscara rectangular"
+  "boxMask": "Máscara rectangular",
+  "tileLargeImages": "Dividir imágenes grandes",
+  "largeImageTitle": "Imagen grande ({width}×{height})",
+  "largeImageDownscaleOnce": "Escalar imagen completa (solo esta vez)",
+  "largeImageTileOnce": "Dividir en mosaicos (solo esta vez)",
+  "largeImageTileCount": "{count} mosaicos",
+  "pasteImage": "Pegar imagen",
+  "noClipboardImage": "No hay ninguna imagen en el portapapeles"
 }

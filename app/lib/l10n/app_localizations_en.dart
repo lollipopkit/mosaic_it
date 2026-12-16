@@ -642,4 +642,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Mark all';
+
+  @override
+  String get tileLargeImages => 'Tile large images';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Large image ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Scale whole image (once)';
+
+  @override
+  String get largeImageTileOnce => 'Tile image (once)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count tiles';
+  }
+
+  @override
+  String get pasteImage => 'Paste image';
+
+  @override
+  String get noClipboardImage => 'No image in clipboard';
 }

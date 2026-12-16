@@ -173,5 +173,12 @@
   "feedbackWhyBrowserTitle": "為什麼需要在瀏覽器中回饋？",
   "feedbackWhyBrowserBody": "MosaicIt 本身完全離線且零網路權限，無法在 App 內直接傳送資料。點擊下方按鈕後，你選取的內容會在本機打包進連結片段並交由系統瀏覽器開啟，在網頁端確認後再提交。",
   "feedbackFpHint": "點按灰色虛線框可標記為「誤檢」上報",
-  "feedbackMarkAllFp": "全部標為誤檢"
+  "feedbackMarkAllFp": "全部標為誤檢",
+  "tileLargeImages": "大圖切片辨識",
+  "largeImageTitle": "大圖處理（{width}×{height}）",
+  "largeImageDownscaleOnce": "縮放整圖（僅本次）",
+  "largeImageTileOnce": "切片辨識（僅本次）",
+  "largeImageTileCount": "{count} 塊",
+  "pasteImage": "貼上圖片",
+  "noClipboardImage": "剪貼簿中沒有圖片"
 }

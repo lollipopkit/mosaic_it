@@ -173,5 +173,12 @@
   "feedbackFpHint": "Yanlış pozitif olarak bildirmek için gri kesikli kutulara dokunun",
   "feedbackMarkAllFp": "Tümünü işaretle",
   "contourMask": "Kontur maskesi",
-  "boxMask": "Dikdörtgen maske"
+  "boxMask": "Dikdörtgen maske",
+  "tileLargeImages": "Büyük görselleri parçalara böl",
+  "largeImageTitle": "Büyük görsel ({width}×{height})",
+  "largeImageDownscaleOnce": "Tüm görseli ölçekle (yalnızca bu kez)",
+  "largeImageTileOnce": "Parçalara böl (yalnızca bu kez)",
+  "largeImageTileCount": "{count} parça",
+  "pasteImage": "Görsel yapıştır",
+  "noClipboardImage": "Panoda görsel yok"
 }

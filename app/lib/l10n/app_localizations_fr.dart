@@ -649,4 +649,29 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Tout marquer';
+
+  @override
+  String get tileLargeImages => 'Découper les grandes images';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Grande image ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Redimensionner l’image (une fois)';
+
+  @override
+  String get largeImageTileOnce => 'Découper en tuiles (une fois)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count tuiles';
+  }
+
+  @override
+  String get pasteImage => 'Coller une image';
+
+  @override
+  String get noClipboardImage => 'Aucune image dans le presse-papiers';
 }

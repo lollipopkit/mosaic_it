@@ -58,6 +58,118 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
+  private static let clipboardImageExts: Set<String> = [
+    "png", "jpg", "jpeg", "webp", "heic", "heif", "bmp", "tif", "tiff", "gif",
+  ]
+
+  /// Reads image file URLs or bitmap data from the macOS general pasteboard,
+  /// doing file stat, transcoding, and disk writes off the main thread.
+  func readClipboardImages(completion: @escaping ([String]) -> Void) {
+    let pb = NSPasteboard.general
+    let launchDir = launchIncomingDir
+
+    // When file URLs are present (Finder Cmd+C on files or folders), stay on
+    // the file path only and never fall back to Finder's TIFF icon preview.
+    let allFileURLs = pb.readObjects(
+      forClasses: [NSURL.self],
+      options: [.urlReadingFileURLsOnly: true]
+    ) as? [URL] ?? []
+    if !allFileURLs.isEmpty {
+      incomingQueue.async {
+        let resolved = allFileURLs.compactMap { url -> String? in
+          guard Self.clipboardImageExts.contains(url.pathExtension.lowercased()) else {
+            return nil
+          }
+          return autoreleasepool { Self.prepareIncoming(url, in: launchDir) }
+        }
+        DispatchQueue.main.async { completion(resolved) }
+      }
+      return
+    }
+
+    let rawTypes: [(NSPasteboard.PasteboardType, String, Bool)] = [
+      (.png, "png", true),
+      (NSPasteboard.PasteboardType(UTType.jpeg.identifier), "jpg", true),
+      (NSPasteboard.PasteboardType(UTType.webP.identifier), "webp", true),
+      (NSPasteboard.PasteboardType(UTType.heic.identifier), "heic", false),
+      (NSPasteboard.PasteboardType(UTType.heif.identifier), "heif", false),
+      (.tiff, "tiff", false),
+    ]
+    let available = Set(pb.types ?? [])
+    var payload: (Data, String, Bool)?
+    for (pbType, ext, isDirect) in rawTypes where available.contains(pbType) {
+      if let data = pb.data(forType: pbType), !data.isEmpty {
+        payload = (data, ext, isDirect)
+        break
+      }
+    }
+    guard let (data, ext, isDirect) = payload,
+          Int64(data.count) <= Self.maxIncomingBytes
+    else {
+      completion([])
+      return
+    }
+
+    incomingQueue.async {
+      let path: String? = autoreleasepool {
+        if isDirect {
+          return Self.writeClipboardBytes(data, ext: ext, in: launchDir)
+        }
+        return Self.transcodeClipboardDataToPng(data, in: launchDir)
+      }
+      DispatchQueue.main.async { completion(path.map { [$0] } ?? []) }
+    }
+  }
+
+  /// Thread-safe conversion for non-native clipboard payloads (TIFF/HEIC)
+  /// with EXIF orientation baked into upright pixels (orientation = 1).
+  private static func transcodeClipboardDataToPng(_ data: Data, in dir: URL) -> String? {
+    let cgImage: CGImage? = {
+      if let ciImage = CIImage(data: data, options: [.applyOrientationProperty: true]) {
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        if let rendered = ciContext.createCGImage(
+          ciImage,
+          from: ciImage.extent,
+          format: .RGBA8,
+          colorSpace: colorSpace
+        ) {
+          return rendered
+        }
+      }
+      guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+      return CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }()
+    guard let cgImage else { return nil }
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let suffix = String(UUID().uuidString.prefix(8)).lowercased()
+    let dst = dir.appendingPathComponent("clipboard-\(suffix).png")
+    guard let dest = CGImageDestinationCreateWithURL(
+      dst as CFURL,
+      UTType.png.identifier as CFString,
+      1,
+      nil
+    ) else { return nil }
+    CGImageDestinationAddImage(dest, cgImage, nil)
+    if CGImageDestinationFinalize(dest) {
+      return dst.path
+    }
+    try? FileManager.default.removeItem(at: dst)
+    return nil
+  }
+
+  private static func writeClipboardBytes(_ data: Data, ext: String, in dir: URL) -> String? {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let suffix = String(UUID().uuidString.prefix(8)).lowercased()
+    let dst = dir.appendingPathComponent("clipboard-\(suffix).\(ext)")
+    do {
+      try data.write(to: dst, options: .atomic)
+      return dst.path
+    } catch {
+      try? FileManager.default.removeItem(at: dst)
+      return nil
+    }
+  }
+
   func enqueueIncomingURLs(_ urls: [URL]) {
     let fileURLs = urls.filter(\.isFileURL)
     guard !fileURLs.isEmpty else { return }

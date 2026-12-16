@@ -173,5 +173,12 @@
   "feedbackFpHint": "Торкніться сірих пунктирних рамок, щоб позначити їх як хибне спрацьовування",
   "feedbackMarkAllFp": "Позначити всі",
   "contourMask": "Маска за контуром",
-  "boxMask": "Прямокутна маска"
+  "boxMask": "Прямокутна маска",
+  "tileLargeImages": "Розбивати великі зображення",
+  "largeImageTitle": "Велике зображення ({width}×{height})",
+  "largeImageDownscaleOnce": "Зменшити цілком (лише цього разу)",
+  "largeImageTileOnce": "Розбити на фрагменти (лише цього разу)",
+  "largeImageTileCount": "Фрагментів: {count}",
+  "pasteImage": "Вставити зображення",
+  "noClipboardImage": "У буфері обміну немає зображення"
 }

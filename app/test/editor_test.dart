@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_lib/fl_lib.dart' show ScreenEdge, SystemBars;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unseen/l10n/app_localizations.dart';
@@ -9,10 +10,32 @@ import 'package:unseen/src/boxes.dart';
 import 'package:unseen/src/edit_session.dart';
 import 'package:unseen/src/editor.dart';
 import 'package:unseen/src/editor_page.dart';
+import 'package:unseen/src/platform_bridge.dart';
 import 'package:unseen/src/rust/api.dart';
 import 'package:unseen/src/settings.dart';
 
 class _FakeSession implements Session {
+  final List<String> detectedPaths = [];
+
+  @override
+  Future<ImageAdvice?> checkLargeImage({required String imagePath}) async =>
+      null;
+
+  @override
+  Future<Detected> detectWithOptions({
+    required String imagePath,
+    bool? tileLarge,
+  }) async {
+    detectedPaths.add(imagePath);
+    return const Detected(
+      width: 400,
+      height: 400,
+      regions: [],
+      hidden: [],
+      cameraPhoto: false,
+    );
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -674,11 +697,156 @@ void main() {
       );
       await t.pump();
       expect(t.takeException(), isNull);
-      // Unified editor chrome is visible immediately, with the picker button on the canvas.
+      // Unified editor chrome is visible immediately, with picker and paste buttons on the canvas.
       expect(find.byIcon(Icons.photo_library_outlined), findsOneWidget);
       expect(find.byIcon(Icons.add_photo_alternate_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.content_paste_outlined), findsNWidgets(2));
       expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
       expect(find.byIcon(Icons.tune), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'EditorPage keyboard shortcuts support Ctrl/Cmd+Z undo and Ctrl/Cmd+Y / Shift+Z redo',
+    (t) async {
+      final b = box(const Rect.fromLTRB(50, 50, 250, 250));
+      final shot = Shot(png, const Size(400, 400), [b]);
+      const info = ModelInfo(
+        classes: ['phone'],
+        backend: 'CPU',
+        selectThresholds: {'phone': 0.5},
+        verified: false,
+      );
+      await t.binding.setSurfaceSize(const Size(600, 600));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: EditorPage(
+            shots: [shot],
+            settings: AppSettings(
+              fillStyle: FillStyle.solid,
+              fillColor: 0x000000,
+            ),
+            model: _FakeSession(),
+            info: info,
+          ),
+        ),
+      );
+      await t.pump();
+
+      // Tap box center to deselect it (recorded in undo stack).
+      await t.tapAt(const Offset(300, 300));
+      await t.pump();
+      expect(b.selected, isFalse);
+
+      // Ctrl+Z -> undo.
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+      expect(b.selected, isTrue);
+
+      // Ctrl+Y -> redo.
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyY);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyY);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+      expect(b.selected, isFalse);
+
+      // Cmd+Z -> undo.
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(b.selected, isTrue);
+
+      // Cmd+Y -> redo.
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyY);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyY);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(b.selected, isFalse);
+
+      // Cmd+Z -> undo, then Cmd+Shift+Z -> redo.
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(b.selected, isTrue);
+
+      await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyZ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await t.pump();
+      expect(b.selected, isFalse);
+    },
+  );
+
+  testWidgets(
+    'EditorPage imports clipboard image via button and Cmd/Ctrl+V and toasts when empty',
+    (t) async {
+      const channel = MethodChannel('com.lollipopkit.unseen/platform');
+      var clipboardResponse = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'readClipboardImage') return clipboardResponse;
+            if (call.method == 'getIncomingFiles') return <String>[];
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+        PlatformBridge.resetForTest();
+      });
+
+      final session = _FakeSession();
+      const info = ModelInfo(
+        classes: ['phone'],
+        backend: 'CPU',
+        selectThresholds: {'phone': 0.5},
+        verified: false,
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: EditorPage(
+            shots: const [],
+            settings: AppSettings(
+              fillStyle: FillStyle.solid,
+              fillColor: 0x000000,
+            ),
+            model: session,
+            info: info,
+          ),
+        ),
+      );
+      await t.pump();
+
+      // Empty clipboard shows toast without opening anything.
+      await t.tap(find.text('Paste image'));
+      await t.pumpAndSettle();
+      expect(find.text('No image in clipboard'), findsOneWidget);
+      expect(session.detectedPaths, isEmpty);
+
+      // Populated clipboard opens image via Ctrl+V shortcut.
+      clipboardResponse = [png.path];
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyV);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyV);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(session.detectedPaths, [png.path]);
     },
   );
 }

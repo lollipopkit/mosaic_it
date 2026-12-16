@@ -647,4 +647,29 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Alles markeren';
+
+  @override
+  String get tileLargeImages => 'Grote afbeeldingen opdelen';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Grote afbeelding ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Gehele afbeelding schalen (eenmalig)';
+
+  @override
+  String get largeImageTileOnce => 'In tegels opdelen (eenmalig)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count tegels';
+  }
+
+  @override
+  String get pasteImage => 'Afbeelding plakken';
+
+  @override
+  String get noClipboardImage => 'Geen afbeelding op het klembord';
 }

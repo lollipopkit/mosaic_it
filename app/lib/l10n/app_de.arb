@@ -173,5 +173,12 @@
   "feedbackFpHint": "Grau gestrichelte Rahmen antippen, um sie als Fehlalarm zu melden",
   "feedbackMarkAllFp": "Alle markieren",
   "contourMask": "Konturmaske",
-  "boxMask": "Rechteckmaske"
+  "boxMask": "Rechteckmaske",
+  "tileLargeImages": "Große Bilder kacheln",
+  "largeImageTitle": "Großes Bild ({width}×{height})",
+  "largeImageDownscaleOnce": "Ganzes Bild skalieren (einmalig)",
+  "largeImageTileOnce": "Bild kacheln (einmalig)",
+  "largeImageTileCount": "{count} Kacheln",
+  "pasteImage": "Bild einfügen",
+  "noClipboardImage": "Kein Bild in der Zwischenablage"
 }

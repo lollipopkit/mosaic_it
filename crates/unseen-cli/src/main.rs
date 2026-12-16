@@ -7,8 +7,8 @@ use serde::Serialize;
 use unseen_core::{
     Calibrator, CocoDataset, DetectOptions, Detection, Detector, EvalOptions, Evaluator, FindOptions, GtImage,
     KeyframeOptions, Keyframes, Manifest, ModelEntry, ModelMeta, RedactRegion, RedactStyle, Resolution, Selection,
-    Tracker, export_check, export_check_masked_with_options, find_similar, is_camera_photo, load_image, redact,
-    redact_masked, scale_for_photo, scaled_size,
+    Tracker, export_check_masked_with_options, export_check_with_options, find_similar, is_camera_photo, load_image,
+    redact, redact_masked, scale_for_photo, scaled_size,
 };
 use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
@@ -81,6 +81,10 @@ enum Cmd {
         /// with xywh bbox, category, score and selection.
         #[arg(long)]
         jsonl: bool,
+        /// Tile oversized/ultra-long images into overlapping windows instead of
+        /// fitting into a single uncropped pass.
+        #[arg(long)]
+        tile_large: bool,
         #[arg(required = true)]
         images: Vec<PathBuf>,
     },
@@ -104,6 +108,10 @@ enum Cmd {
         /// Write the output even if the self-check fails.
         #[arg(long)]
         force: bool,
+        /// Tile oversized/ultra-long images into overlapping windows instead of
+        /// fitting into a single uncropped pass.
+        #[arg(long)]
+        tile_large: bool,
         #[command(flatten)]
         faces: Faces,
         image: PathBuf,
@@ -132,6 +140,9 @@ enum Cmd {
         /// Write the output even if the self-check fails on a keyframe.
         #[arg(long)]
         force: bool,
+        /// Tile oversized/ultra-long frames into overlapping windows.
+        #[arg(long)]
+        tile_large: bool,
         #[command(flatten)]
         faces: Faces,
         input: PathBuf,
@@ -153,6 +164,9 @@ enum Cmd {
         /// Fraction of a box that must be covered.
         #[arg(long, default_value_t = 0.9)]
         cover: f32,
+        /// Tile oversized/ultra-long images into overlapping windows.
+        #[arg(long)]
+        tile_large: bool,
     },
     /// Find regions that look like a box (same image or another at the same
     /// scale) and print them as JSON.
@@ -175,6 +189,9 @@ enum Cmd {
         /// CPU only, skipping hardware execution providers.
         #[arg(long)]
         cpu: bool,
+        /// Tile oversized/ultra-long images into overlapping windows.
+        #[arg(long)]
+        tile_large: bool,
         #[command(flatten)]
         faces: Faces,
         image: PathBuf,
@@ -410,6 +427,7 @@ fn run_dataset(
     det: &mut Detector,
     data: &Path,
     limit: Option<usize>,
+    tile_large: bool,
     mut f: impl FnMut(&GtImage, &[Detection]) -> unseen_core::Result<()>,
 ) -> Result<()> {
     let ds = CocoDataset::load(data)?;
@@ -425,6 +443,7 @@ fn run_dataset(
         let img = load_image(&gt.path)?;
         let opts = DetectOptions {
             camera_photo: is_camera_photo(&gt.path),
+            tile_large,
             ..Default::default()
         };
         f(gt, &det.detect(&img, &opts)?)?;
@@ -442,6 +461,7 @@ fn main() -> Result<()> {
             model,
             all,
             jsonl,
+            tile_large,
             faces,
             images,
         } => {
@@ -475,6 +495,7 @@ fn main() -> Result<()> {
                 let t = std::time::Instant::now();
                 let opts = DetectOptions {
                     camera_photo,
+                    tile_large,
                     ..Default::default()
                 };
                 let dets = det.detect(&img, &opts)?;
@@ -530,6 +551,7 @@ fn main() -> Result<()> {
             style,
             color,
             force,
+            tile_large,
             faces,
             image,
             out,
@@ -540,11 +562,12 @@ fn main() -> Result<()> {
             let camera_photo = is_camera_photo(&image);
             let opts = DetectOptions {
                 camera_photo,
+                tile_large,
                 ..Default::default()
             };
-            let cands = det.candidates_for(&src, opts.min_score, camera_photo)?;
+            let cands = det.candidates_with_options(&src, &opts)?;
             let dets: Vec<_> = det
-                .detections(&cands, &opts)?
+                .detections_for(&src, &cands, &opts)?
                 .into_iter()
                 .filter(|d| match score {
                     Some(s) => d.score >= s,
@@ -589,11 +612,16 @@ fn main() -> Result<()> {
             review,
             keep_audio,
             force,
+            tile_large,
             faces,
             input,
             out,
         } => {
             let mut det = detector(&model, &faces)?;
+            let det_opts = DetectOptions {
+                tile_large,
+                ..Default::default()
+            };
             let input = VideoInput::new(&input)?;
             let t = std::time::Instant::now();
             let mut keys = Keyframes::new(KeyframeOptions::default());
@@ -603,8 +631,7 @@ fn main() -> Result<()> {
             for frame in input.frames()? {
                 let (img, _) = frame?;
                 if keys.push(n, &img) {
-                    let (dets, cands) =
-                        det.detect_next(prev.as_ref().map(|(i, c)| (i, c)), &img, &DetectOptions::default())?;
+                    let (dets, cands) = det.detect_next(prev.as_ref().map(|(i, c)| (i, c)), &img, &det_opts)?;
                     let dets = dets
                         .into_iter()
                         .map(|d| {
@@ -638,7 +665,7 @@ fn main() -> Result<()> {
                 let mut img = src.clone();
                 redact(&mut img, &boxes, pad, style);
                 if tl.keyframes.binary_search(&i).is_ok() {
-                    let check = export_check(&mut det, &src, &img, None, &boxes, pad, style)?;
+                    let check = export_check_with_options(&mut det, &src, &img, None, &boxes, pad, style, &det_opts)?;
                     if !check.passed() {
                         eprintln!("frame {i}: {}", serde_json::to_string(&check)?);
                         anyhow::ensure!(
@@ -658,10 +685,11 @@ fn main() -> Result<()> {
             limit,
             score,
             cover,
+            tile_large,
         } => {
             let mut det = detector(&model, &Faces { on: false })?;
             let mut ev = Evaluator::new(det.meta.classes.clone(), EvalOptions { score, cover });
-            run_dataset(&mut det, &data, limit, |gt, d| ev.add(gt, d))?;
+            run_dataset(&mut det, &data, limit, tile_large, |gt, d| ev.add(gt, d))?;
             println!("{}", serde_json::to_string_pretty(&ev.finish())?);
         }
         Cmd::Find { image, r#box, target } => {
@@ -681,6 +709,7 @@ fn main() -> Result<()> {
             model,
             runs,
             cpu,
+            tile_large,
             faces,
             image,
         } => {
@@ -691,6 +720,7 @@ fn main() -> Result<()> {
                 record_placement: true,
                 cache_dir: None,
                 per_shape: meta.resolution == Resolution::Pt2,
+                ..Default::default()
             };
             let t = std::time::Instant::now();
             let (backend, placement): (Box<dyn unseen_core::Backend>, Vec<String>) = match litert(&model, cpu) {
@@ -707,6 +737,7 @@ fn main() -> Result<()> {
             let img = load_image(&image)?;
             let bench_opts = DetectOptions {
                 camera_photo: is_camera_photo(&image),
+                tile_large,
                 ..Default::default()
             };
             // The first runs include provider compilation and allocation.
@@ -773,7 +804,7 @@ fn main() -> Result<()> {
         } => {
             let mut det = detector(&model, &Faces { on: false })?;
             let mut cal = Calibrator::new(det.meta.classes.clone(), cover);
-            run_dataset(&mut det, &data, limit, |gt, d| cal.add(gt, d))?;
+            run_dataset(&mut det, &data, limit, false, |gt, d| cal.add(gt, d))?;
             let c = cal.finish(&domain, alpha, delta, review_precision, verified);
             ModelMeta::store_calibration(&model, &c)?;
             for (name, t) in &c.classes {

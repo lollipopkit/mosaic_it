@@ -642,4 +642,29 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Tümünü işaretle';
+
+  @override
+  String get tileLargeImages => 'Büyük görselleri parçalara böl';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Büyük görsel ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Tüm görseli ölçekle (yalnızca bu kez)';
+
+  @override
+  String get largeImageTileOnce => 'Parçalara böl (yalnızca bu kez)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count parça';
+  }
+
+  @override
+  String get pasteImage => 'Görsel yapıştır';
+
+  @override
+  String get noClipboardImage => 'Panoda görsel yok';
 }

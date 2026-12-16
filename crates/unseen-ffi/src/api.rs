@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
@@ -8,8 +9,8 @@ use image::Rgb;
 use unseen_core::{
     Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, Obb,
     PersonSegmenter, RedactRegion, RedactStyle, RegionMask, Resolution, Selection, Threshold, Timeline, Tracker,
-    blake3_file, export_check, export_check_masked_with_options, find_similar, is_camera_photo, load_image, redact,
-    redact_masked, redaction_patches_masked,
+    blake3_file, export_check_masked_with_options, export_check_with_options, find_similar, image_dimensions,
+    is_camera_photo, load_image, redact, redact_masked, redaction_patches_masked,
 };
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
@@ -27,6 +28,9 @@ pub struct Session {
     /// them never waits for a running detection.
     off: Mutex<Vec<String>>,
     threshold: Mutex<ThresholdPreset>,
+    /// Opt-in tiling for oversized/ultra-long images; false by default so images
+    /// run in a single uncropped pass unless the user enables tiling.
+    tile_large: AtomicBool,
     /// Candidates of the images detected on most recently, by path, so the
     /// export check reruns the detector only where redaction changed them.
     recent: Mutex<VecDeque<(String, Candidates)>>,
@@ -112,6 +116,16 @@ pub struct Detected {
     /// The image has camera EXIF: a photo, outside the screenshot domain the
     /// model is calibrated on.
     pub camera_photo: bool,
+}
+
+/// Advisory returned when an image exceeds the single-pass input window enough
+/// that the user may choose downscale vs tiling once for this image.
+pub struct ImageAdvice {
+    pub width: u32,
+    pub height: u32,
+    pub tile_count: u32,
+    pub fitted_width: u32,
+    pub fitted_height: u32,
 }
 
 pub enum FillStyle {
@@ -310,6 +324,7 @@ impl Session {
             segmenter: Mutex::new(segmenter),
             off: Mutex::default(),
             threshold: Mutex::new(ThresholdPreset::Medium),
+            tile_large: AtomicBool::new(false),
             recent: Mutex::default(),
             path: path.to_path_buf(),
             hashes: Default::default(),
@@ -353,6 +368,30 @@ impl Session {
         *self.threshold.lock().unwrap_or_else(|e| e.into_inner()) = preset;
     }
 
+    /// Sets the default tiling mode for oversized/ultra-long images (`false` =
+    /// single uncropped pass by default; `true` = overlapping tiling).
+    #[frb(sync)]
+    pub fn set_tile_large(&self, enabled: bool) {
+        self.tile_large.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Inspects image header dimensions + EXIF without decoding pixels and
+    /// returns an advisory if the image is oversized enough to offer a one-time
+    /// downscale vs tiling choice.
+    pub fn check_large_image(&self, image_path: String) -> Result<Option<ImageAdvice>> {
+        let path = Path::new(&image_path);
+        let (w, h) = image_dimensions(path)?;
+        let camera_photo = is_camera_photo(path);
+        let det = self.lock();
+        Ok(det.large_image_advice(w, h, camera_photo).map(|a| ImageAdvice {
+            width: a.width,
+            height: a.height,
+            tile_count: a.tile_count as u32,
+            fitted_width: a.fitted_width,
+            fitted_height: a.fitted_height,
+        }))
+    }
+
     /// The model files' hashes, read from disk on first call. The app replaces
     /// the files only together with the session, so they match what was loaded.
     pub fn hashes(&self) -> Result<ModelHashes> {
@@ -369,15 +408,24 @@ impl Session {
     /// Detections to show (pre-selected ones and the review band) and the
     /// hidden ones below it.
     pub fn detect(&self, image_path: String) -> Result<Detected> {
+        self.detect_with_options(image_path, None)
+    }
+
+    /// Like [`Session::detect`], with an optional one-time `tile_large` override
+    /// (`Some(true)` = tile this image once, `Some(false)` = downscale whole
+    /// image once, `None` = use session default).
+    pub fn detect_with_options(&self, image_path: String, tile_large: Option<bool>) -> Result<Detected> {
         let img = open(&image_path)?;
         let camera_photo = is_camera_photo(Path::new(&image_path));
+        let tile_large = tile_large.unwrap_or_else(|| self.tile_large.load(Ordering::Relaxed));
         let (cands, mut regions, hidden) = {
             let mut det = self.lock();
             let opts = DetectOptions {
                 camera_photo,
+                tile_large,
                 ..Default::default()
             };
-            let cands = det.candidates_for(&img, opts.min_score, camera_photo)?;
+            let cands = det.candidates_with_options(&img, &opts)?;
             let min_review = det
                 .classes()
                 .iter()
@@ -388,7 +436,7 @@ impl Session {
                 ..opts
             };
             let (mut hidden, regions) = det
-                .detections(&cands, &ui_opts)?
+                .detections_for(&img, &cands, &ui_opts)?
                 .iter()
                 .map(|d| match det.selection(d) {
                     Selection::Selected => region(d, RegionState::Selected),
@@ -463,6 +511,7 @@ impl Session {
         force: bool,
         max_side: Option<u32>,
         jpeg_quality: Option<u8>,
+        tile_large: Option<bool>,
     ) -> Result<ExportOutcome> {
         let src = open(&image_path)?;
         let items = regions_of(&rects);
@@ -487,6 +536,9 @@ impl Session {
             .map(|(_, c)| c.clone());
         let opts = DetectOptions {
             camera_photo: is_camera_photo(Path::new(&image_path)),
+            tile_large: tile_large
+                .or_else(|| prev.as_ref().map(Candidates::tile_large))
+                .unwrap_or_else(|| self.tile_large.load(Ordering::Relaxed)),
             ..Default::default()
         };
         let check =
@@ -614,11 +666,18 @@ pub struct ExportProgress {
 /// A video under analysis and export. Analysis keeps one JPEG per
 /// keyframe in `cache_dir`: frames between two keyframes show the first
 /// one's content, so those images are the preview for every frame.
+struct AnalysedVideo {
+    timeline: Timeline,
+    times: Vec<Timestamp>,
+    size: (u32, u32),
+    tile_large: bool,
+}
+
 #[frb(opaque)]
 pub struct VideoProject {
     path: PathBuf,
     cache_dir: PathBuf,
-    analysed: Option<(Timeline, Vec<Timestamp>, (u32, u32))>,
+    analysed: Option<AnalysedVideo>,
 }
 
 fn keyframe_file(dir: &Path, frame: usize) -> PathBuf {
@@ -650,17 +709,18 @@ impl VideoProject {
         let size = reader.size();
         let mut keys = Keyframes::new(KeyframeOptions::default());
         let mut tracker = Tracker::new();
+        let tile_large = session.tile_large.load(Ordering::Relaxed);
+        let det_opts = DetectOptions {
+            tile_large,
+            ..Default::default()
+        };
         let mut prev: Option<(image::RgbImage, Candidates)> = None;
         let mut times = Vec::new();
         for (i, frame) in reader.enumerate() {
             let frame = frame?;
             if keys.push(i, &frame.image) {
                 let mut det = session.lock();
-                let (dets, cands) = det.detect_next(
-                    prev.as_ref().map(|(img, c)| (img, c)),
-                    &frame.image,
-                    &DetectOptions::default(),
-                )?;
+                let (dets, cands) = det.detect_next(prev.as_ref().map(|(img, c)| (img, c)), &frame.image, &det_opts)?;
                 let dets = dets
                     .into_iter()
                     .map(|d| {
@@ -680,17 +740,27 @@ impl VideoProject {
             let _ = progress.add(times.len() as u32);
         }
         anyhow::ensure!(!times.is_empty(), "no frames in {}", self.path.display());
-        self.analysed = Some((tracker.finish(times.len()), times, size));
+        self.analysed = Some(AnalysedVideo {
+            timeline: tracker.finish(times.len()),
+            times,
+            size,
+            tile_large,
+        });
         Ok(())
     }
 
-    fn analysed(&self) -> Result<&(Timeline, Vec<Timestamp>, (u32, u32))> {
+    fn analysed(&self) -> Result<&AnalysedVideo> {
         self.analysed.as_ref().context("the video has not been analysed")
     }
 
     #[frb(sync)]
     pub fn summary(&self) -> Result<VideoSummary> {
-        let (tl, times, (w, h)) = self.analysed()?;
+        let AnalysedVideo {
+            timeline: tl,
+            times,
+            size: (w, h),
+            ..
+        } = self.analysed()?;
         Ok(VideoSummary {
             width: *w,
             height: *h,
@@ -717,7 +787,7 @@ impl VideoProject {
     /// The image showing `frame`: the JPEG of the last keyframe at or before it.
     #[frb(sync)]
     pub fn preview_path(&self, frame: u32) -> Result<String> {
-        let (tl, _, _) = self.analysed()?;
+        let tl = &self.analysed()?.timeline;
         let i = tl.keyframes.partition_point(|&k| k <= frame as usize);
         let k = tl.keyframes[i.max(1) - 1];
         Ok(self.keyframe_file(k).to_string_lossy().into_owned())
@@ -727,7 +797,11 @@ impl VideoProject {
     /// keyframes by template matching. Returns its index in the summary.
     pub fn add_manual(&mut self, frame: u32, rect: PixelRect) -> Result<u32> {
         let cache = self.cache_dir.clone();
-        let (tl, _, _) = self.analysed.as_mut().context("the video has not been analysed")?;
+        let tl = &mut self
+            .analysed
+            .as_mut()
+            .context("the video has not been analysed")?
+            .timeline;
         let i = tl.add_manual(
             frame as usize,
             Obb::new([rect.left, rect.top, rect.right, rect.bottom], rect.angle),
@@ -740,7 +814,7 @@ impl VideoProject {
     /// Every track's box in `frame`.
     #[frb(sync)]
     pub fn boxes_at(&self, frame: u32) -> Result<Vec<TrackBox>> {
-        let (tl, _, _) = self.analysed()?;
+        let tl = &self.analysed()?.timeline;
         Ok(tl
             .tracks
             .iter()
@@ -770,7 +844,16 @@ impl VideoProject {
             keep_audio,
             force,
         } = opts;
-        let (tl, _, (w, h)) = self.analysed()?;
+        let AnalysedVideo {
+            timeline: tl,
+            size: (w, h),
+            tile_large,
+            ..
+        } = self.analysed()?;
+        let det_opts = DetectOptions {
+            tile_large: *tile_large,
+            ..Default::default()
+        };
         let keep: Vec<&unseen_core::Track> = tracks.iter().filter_map(|&i| tl.tracks.get(i as usize)).collect();
         let style: RedactStyle = fill.into();
         let out = PathBuf::from(&out_path);
@@ -786,7 +869,16 @@ impl VideoProject {
             let mut img = frame.image.clone();
             redact(&mut img, &boxes, PAD, style);
             if tl.keyframes.binary_search(&i).is_ok() {
-                let check = export_check(&mut session.lock(), &frame.image, &img, None, &boxes, PAD, style)?;
+                let check = export_check_with_options(
+                    &mut session.lock(),
+                    &frame.image,
+                    &img,
+                    None,
+                    &boxes,
+                    PAD,
+                    style,
+                    &det_opts,
+                )?;
                 if !check.passed() && failed.is_none() {
                     failed = Some(FrameCheck {
                         frame: i as u32,

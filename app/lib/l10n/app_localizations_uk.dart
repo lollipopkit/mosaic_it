@@ -661,4 +661,29 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Позначити всі';
+
+  @override
+  String get tileLargeImages => 'Розбивати великі зображення';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Велике зображення ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Зменшити цілком (лише цього разу)';
+
+  @override
+  String get largeImageTileOnce => 'Розбити на фрагменти (лише цього разу)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return 'Фрагментів: $count';
+  }
+
+  @override
+  String get pasteImage => 'Вставити зображення';
+
+  @override
+  String get noClipboardImage => 'У буфері обміну немає зображення';
 }

@@ -173,5 +173,12 @@
   "feedbackFpHint": "회색 점선 상자를 탭하여 오탐으로 표시할 수 있습니다",
   "feedbackMarkAllFp": "모두 오탐 표시",
   "contourMask": "윤곽 모자이크",
-  "boxMask": "사각형 모자이크"
+  "boxMask": "사각형 모자이크",
+  "tileLargeImages": "큰 이미지 분할 감지",
+  "largeImageTitle": "큰 이미지 ({width}×{height})",
+  "largeImageDownscaleOnce": "전체 축소 (이번만)",
+  "largeImageTileOnce": "분할 감지 (이번만)",
+  "largeImageTileCount": "{count}개 타일",
+  "pasteImage": "이미지 붙여넣기",
+  "noClipboardImage": "클립보드에 이미지가 없습니다"
 }

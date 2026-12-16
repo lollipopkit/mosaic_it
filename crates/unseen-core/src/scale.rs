@@ -83,6 +83,12 @@ fn tiles(len: usize, t: usize, overlap: usize) -> usize {
 /// whose tiles process the fewest pixels, ties going to the orientation
 /// closer to the image's.
 pub fn shape_for(w: u32, h: u32, shapes: &[[u32; 2]]) -> [u32; 2] {
+    if w == 0 || h == 0 {
+        return *shapes
+            .iter()
+            .min_by_key(|&&[sw, sh]| sw as u64 * sh as u64)
+            .expect("at least one shape");
+    }
     let (w, h) = (w as usize, h as usize);
     let cost = |&[sw, sh]: &[u32; 2]| {
         let (sw, sh) = (sw as usize, sh as usize);
@@ -94,6 +100,39 @@ pub fn shape_for(w: u32, h: u32, shapes: &[[u32; 2]]) -> [u32; 2] {
         .iter()
         .min_by(|a, b| cost(a).partial_cmp(&cost(b)).expect("finite"))
         .expect("at least one shape")
+}
+
+/// Scales `(w, h)` down (never up) so both dimensions fit inside `(tw, th)`.
+pub fn fit_inside(w: u32, h: u32, tw: u32, th: u32) -> (u32, u32) {
+    if w == 0 || h == 0 || tw == 0 || th == 0 {
+        return (w.min(tw), h.min(th));
+    }
+    if w <= tw && h <= th {
+        return (w, h);
+    }
+    let s = (tw as f64 / w as f64).min(th as f64 / h as f64);
+    let (sw, sh) = scaled_size(w, h, s);
+    (sw.min(tw).max(1), sh.min(th).max(1))
+}
+
+/// The shape of `shapes` that preserves the most pixels of `(w, h)` in a
+/// single uncropped pass (maximizing fitted area, ties going to the smaller
+/// graph input budget and closer aspect ratio).
+pub fn shape_for_single(w: u32, h: u32, shapes: &[[u32; 2]]) -> [u32; 2] {
+    if w == 0 || h == 0 {
+        return *shapes
+            .iter()
+            .min_by_key(|&&[tw, th]| tw as u64 * th as u64)
+            .expect("at least one shape");
+    }
+    let key = |&[tw, th]: &[u32; 2]| {
+        let (fw, fh) = fit_inside(w, h, tw, th);
+        let area = fw as u64 * fh as u64;
+        let budget = tw as u64 * th as u64;
+        let skew = ((tw as f64 * h as f64) / (th as f64 * w as f64)).ln().abs();
+        (std::cmp::Reverse(area), budget, skew.to_bits())
+    };
+    *shapes.iter().min_by_key(|s| key(s)).expect("at least one shape")
 }
 
 #[cfg(test)]
@@ -163,5 +202,42 @@ mod tests {
         let s_pano = scale_for_photo(10800, 2400);
         assert_eq!(scaled_size(10800, 2400, s_pano), (4032, 896));
         assert_eq!(scale_for_photo(2000, 600), 1.0);
+    }
+
+    #[test]
+    fn fit_inside_and_shape_for_single_preserve_area_and_handle_zero_dims() {
+        assert_eq!(fit_inside(600, 800, 896, 1280), (600, 800));
+        assert_eq!(fit_inside(1206, 2622, 896, 1792), (824, 1792));
+        assert_eq!(fit_inside(0, 5000, 1280, 1280), (0, 1280));
+        assert_eq!(fit_inside(5000, 0, 1280, 1280), (1280, 0));
+        assert_eq!(fit_inside(500, 500, 0, 1280), (0, 500));
+
+        let gpu_shapes = [[896, 1792], [896, 1280], [1280, 896], [1280, 1280]];
+        assert_eq!(shape_for_single(786, 1709, &gpu_shapes), [896, 1792]);
+        assert_eq!(shape_for_single(2000, 1000, &gpu_shapes), [1280, 896]);
+        assert_eq!(shape_for_single(1200, 1200, &gpu_shapes), [1280, 1280]);
+        assert_eq!(shape_for_single(0, 0, &gpu_shapes), [896, 1280]);
+        assert_eq!(shape_for(0, 0, &gpu_shapes), [896, 1280]);
+
+        // Re-deriving shape_for_single on the fitted dimensions must always contain
+        // the fitted image without cropping across both 3-shape and 4-shape sets.
+        for shapes in [&SHAPES[..], &gpu_shapes[..]] {
+            for (w, h) in [
+                (1920, 1080),
+                (1206, 2622),
+                (1206, 6000),
+                (3840, 2160),
+                (10800, 2400),
+                (900, 1280),
+                (1280, 900),
+                (4000, 3000),
+                (3000, 4000),
+            ] {
+                let [tw, th] = shape_for_single(w, h, shapes);
+                let (fw, fh) = fit_inside(w, h, tw, th);
+                let [tw2, th2] = shape_for_single(fw, fh, shapes);
+                assert!(fw <= tw2 && fh <= th2, "{w}x{h} -> {fw}x{fh} cropped by {tw2}x{th2}");
+            }
+        }
     }
 }

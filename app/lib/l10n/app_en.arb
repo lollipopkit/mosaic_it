@@ -626,5 +626,46 @@
   "feedbackMarkAllFp": "Mark all",
   "@feedbackMarkAllFp": {
     "description": "Compact button label to mark all unchecked boxes in the feedback preview as false positives."
+  },
+  "tileLargeImages": "Tile large images",
+  "@tileLargeImages": {
+    "description": "Settings toggle to tile oversized/ultra-long images into overlapping windows instead of fitting in one uncropped pass."
+  },
+  "largeImageTitle": "Large image ({width}×{height})",
+  "@largeImageTitle": {
+    "description": "Title of the one-time sheet shown when opening an oversized image.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "largeImageDownscaleOnce": "Scale whole image (once)",
+  "@largeImageDownscaleOnce": {
+    "description": "One-time choice to scale an oversized image to fit in one uncropped pass."
+  },
+  "largeImageTileOnce": "Tile image (once)",
+  "@largeImageTileOnce": {
+    "description": "One-time choice to split an oversized image into overlapping tiles."
+  },
+  "largeImageTileCount": "{count} tiles",
+  "@largeImageTileCount": {
+    "description": "Tile count subtitle for the one-time tiling option.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pasteImage": "Paste image",
+  "@pasteImage": {
+    "description": "Button and tooltip to import an image from the system clipboard."
+  },
+  "noClipboardImage": "No image in clipboard",
+  "@noClipboardImage": {
+    "description": "Toast shown when pasting from clipboard finds no image."
   }
 }

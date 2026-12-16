@@ -643,4 +643,29 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Hamısını işarələ';
+
+  @override
+  String get tileLargeImages => 'Böyük şəkilləri hissələrə böl';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Böyük şəkil ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Bütöv şəkli miqyasla (yalnız bu dəfə)';
+
+  @override
+  String get largeImageTileOnce => 'Hissələrə böl (yalnız bu dəfə)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count hissə';
+  }
+
+  @override
+  String get pasteImage => 'Şəkil yapışdır';
+
+  @override
+  String get noClipboardImage => 'Mübadilə buferində şəkil yoxdur';
 }

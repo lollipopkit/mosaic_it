@@ -56,6 +56,9 @@ class SettingStore extends SqliteStore with ThemeSettings {
   /// Adjust per-class pre-selection thresholds locally from user edits.
   late final adaptivePreselect = propertyDefault('adaptivePreselect', true);
 
+  /// Tile oversized/ultra-long images into overlapping windows (false = single uncropped pass).
+  late final tileLarge = propertyDefault('tileLarge', false);
+
   /// JSON map of per-class threshold offsets learned on this device.
   late final adaptiveOffsets = propertyDefault('adaptiveOffsets', '{}');
 }

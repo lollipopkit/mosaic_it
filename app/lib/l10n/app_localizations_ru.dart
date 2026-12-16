@@ -666,4 +666,29 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Отметить все';
+
+  @override
+  String get tileLargeImages => 'Разбивать большие изображения';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Большое изображение ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Уменьшить целиком (только сейчас)';
+
+  @override
+  String get largeImageTileOnce => 'Разбить на фрагменты (только сейчас)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return 'Фрагментов: $count';
+  }
+
+  @override
+  String get pasteImage => 'Вставить изображение';
+
+  @override
+  String get noClipboardImage => 'В буфере обмена нет изображения';
 }

@@ -173,5 +173,12 @@
   "feedbackFpHint": "Toque nas caixas cinzas tracejadas para marcar como falso positivo",
   "feedbackMarkAllFp": "Marcar tudo",
   "contourMask": "Máscara de contorno",
-  "boxMask": "Máscara retangular"
+  "boxMask": "Máscara retangular",
+  "tileLargeImages": "Dividir imagens grandes",
+  "largeImageTitle": "Imagem grande ({width}×{height})",
+  "largeImageDownscaleOnce": "Redimensionar imagem inteira (desta vez)",
+  "largeImageTileOnce": "Dividir em blocos (desta vez)",
+  "largeImageTileCount": "{count} blocos",
+  "pasteImage": "Colar imagem",
+  "noClipboardImage": "Nenhuma imagem na área de transferência"
 }

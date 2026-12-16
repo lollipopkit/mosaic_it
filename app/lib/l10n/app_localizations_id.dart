@@ -646,4 +646,29 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Tandai semua';
+
+  @override
+  String get tileLargeImages => 'Bagi gambar besar';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Gambar besar ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => 'Skalakan gambar utuh (sekali ini)';
+
+  @override
+  String get largeImageTileOnce => 'Bagi menjadi ubin (sekali ini)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count ubin';
+  }
+
+  @override
+  String get pasteImage => 'Tempel gambar';
+
+  @override
+  String get noClipboardImage => 'Tidak ada gambar di papan klip';
 }

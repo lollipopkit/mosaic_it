@@ -40,6 +40,7 @@ struct PerShape {
     /// Name of each input axis's free dimension, `None` where fixed.
     symbols: Vec<Option<String>>,
     record: bool,
+    coreml_allow_ane: bool,
     /// Currently resident hardware session, if any.
     active: Option<(Vec<usize>, Session)>,
     /// Shapes that fell back to CPU and why, so they are not re-attempted.
@@ -63,6 +64,11 @@ pub struct OrtOptions {
     /// that runs on a few fixed shapes (`Resolution::Pt2`). Without it a
     /// hardware provider gets the dynamic graph as it is.
     pub per_shape: bool,
+    /// Allow CoreML to schedule ops on Apple Neural Engine (`ComputeUnits::All`)
+    /// instead of Metal GPU (`ComputeUnits::CPUAndGPU`, the default for the main
+    /// GPU-first Transformer detector). Enabled for auxiliary pure-CNN models so
+    /// concurrent detection does not contend on the Metal GPU queue.
+    pub coreml_allow_ane: bool,
 }
 
 /// YuNet face detector (opencv_zoo, MIT: `models/yunet/LICENSE`), the
@@ -99,6 +105,7 @@ pub fn person_segmenter() -> Result<unseen_core::PersonSegmenter> {
 /// evicts the main detector's cache, and disables `per_shape`.
 pub fn person_detector(model: &Path, mut opts: OrtOptions) -> Result<PersonDetector> {
     opts.per_shape = false;
+    opts.coreml_allow_ane = true;
     opts.cache_dir = opts.cache_dir.map(|d| d.join("person"));
     Ok(PersonDetector::new(Box::new(OrtBackend::load_with(model, opts)?)))
 }
@@ -107,6 +114,7 @@ pub fn person_detector(model: &Path, mut opts: OrtOptions) -> Result<PersonDetec
 /// Isolates its CoreML compile cache under `<cache_dir>/refiner` and disables `per_shape`.
 pub fn roi_refiner(model: &Path, num_classes: usize, mut opts: OrtOptions) -> Result<RoiRefiner> {
     opts.per_shape = false;
+    opts.coreml_allow_ane = true;
     opts.cache_dir = opts.cache_dir.map(|d| d.join("refiner"));
     Ok(RoiRefiner::new(
         Box::new(OrtBackend::load_with(model, opts)?),
@@ -181,10 +189,10 @@ impl OrtBackend {
             None
         } else {
             #[cfg(feature = "coreml")]
-            let cache = model_cache(model, opts.cache_dir.as_deref())?;
+            let cache = model_cache(model, opts.cache_dir.as_deref(), opts.coreml_allow_ane)?;
             #[cfg(not(feature = "coreml"))]
             let cache: Option<PathBuf> = None;
-            hardware_providers(cache.as_deref())
+            hardware_providers(cache.as_deref(), opts.coreml_allow_ane)
                 .into_iter()
                 .find(|(_, ep)| ep.is_available().unwrap_or(false))
                 .map(|(name, ep)| (name, ep, cache))
@@ -210,6 +218,7 @@ impl OrtBackend {
                         cache,
                         symbols,
                         record: opts.record_placement,
+                        coreml_allow_ane: opts.coreml_allow_ane,
                         active: None,
                         cpu_shapes: BTreeMap::new(),
                     }),
@@ -309,12 +318,17 @@ fn commit(
     Ok((session, placement))
 }
 
-/// `root/coreml-mlprogram-v1-<blake3 of model>`, created, with older or other
+/// `root/coreml-mlprogram-gpu-v1-<blake3 of model>`, created, with older or other
 /// models' `coreml-*` caches under `root` removed.
 #[cfg(feature = "coreml")]
-fn model_cache(model: &Path, root: Option<&Path>) -> Result<Option<PathBuf>> {
+fn model_cache(model: &Path, root: Option<&Path>, allow_ane: bool) -> Result<Option<PathBuf>> {
     let Some(root) = root else { return Ok(None) };
-    let name = format!("coreml-mlprogram-v1-{}", blake3_file(model)?);
+    let tag = if allow_ane {
+        "coreml-mlprogram-v1"
+    } else {
+        "coreml-mlprogram-gpu-v1"
+    };
+    let name = format!("{tag}-{}", blake3_file(model)?);
     if let Ok(entries) = std::fs::read_dir(root) {
         for e in entries.flatten() {
             let n = e.file_name();
@@ -332,14 +346,20 @@ fn model_cache(model: &Path, root: Option<&Path>) -> Result<Option<PathBuf>> {
 /// Hardware execution providers compiled in, in order of preference.
 // Each push is behind its own feature, so neither lint applies.
 #[allow(unused_mut, unused_variables, clippy::vec_init_then_push)]
-fn hardware_providers(cache: Option<&Path>) -> Vec<(&'static str, Box<dyn Provider>)> {
+fn hardware_providers(cache: Option<&Path>, coreml_allow_ane: bool) -> Vec<(&'static str, Box<dyn Provider>)> {
     let mut v: Vec<(&'static str, Box<dyn Provider>)> = Vec::new();
     #[cfg(feature = "coreml")]
-    // MLProgram (iOS 15 / macOS 12) runs MatMul with two dynamic inputs (the
-    // relation module's attention); the older NeuralNetwork format does not.
+    // MLProgram defaults to CPUAndGPU (Apple Metal GPU) for Transformer + dynamic-aspect
+    // backbones; auxiliary pure-CNN models opt into All so they can run concurrently on ANE.
     v.push(("coreml", {
+        let units = if coreml_allow_ane {
+            ort::ep::coreml::ComputeUnits::All
+        } else {
+            ort::ep::coreml::ComputeUnits::CPUAndGPU
+        };
         let ep = ort::ep::CoreML::default()
             .with_model_format(ort::ep::coreml::ModelFormat::MLProgram)
+            .with_compute_units(units)
             .with_static_input_shapes(true);
         Box::new(match cache {
             Some(d) => ep.with_model_cache_dir(d.display()),
@@ -398,7 +418,7 @@ impl PerShape {
                 }
                 None => None,
             };
-            let (_, ep) = hardware_providers(cache.as_deref())
+            let (_, ep) = hardware_providers(cache.as_deref(), self.coreml_allow_ane)
                 .into_iter()
                 .find(|(n, _)| *n == self.provider)
                 .expect("the provider chosen at load");
@@ -489,12 +509,22 @@ mod tests {
         std::fs::create_dir_all(&stale).unwrap();
         std::fs::create_dir_all(&keep_other).unwrap();
 
-        let dir = model_cache(&model, Some(&root)).unwrap().unwrap();
-        let expected_prefix = format!("coreml-mlprogram-v1-{}", blake3_file(&model).unwrap());
+        let dir = model_cache(&model, Some(&root), false).unwrap().unwrap();
+        let expected_prefix = format!("coreml-mlprogram-gpu-v1-{}", blake3_file(&model).unwrap());
         assert_eq!(dir.file_name().unwrap().to_string_lossy(), expected_prefix);
         assert!(dir.is_dir());
         assert!(!stale.exists());
         assert!(keep_other.is_dir());
+
+        // Switching to allow_ane uses a distinct cache key and evicts the prior gpu cache.
+        let ane = model_cache(&model, Some(&root), true).unwrap().unwrap();
+        assert!(
+            ane.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("coreml-mlprogram-v1-")
+        );
+        assert!(!dir.exists());
 
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2094708276;
+  int get rustContentHash => 1631905573;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -79,9 +79,20 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<ImageAdvice?> crateApiSessionCheckLargeImage({
+    required Session that,
+    required String imagePath,
+  });
+
   Future<Detected> crateApiSessionDetect({
     required Session that,
     required String imagePath,
+  });
+
+  Future<Detected> crateApiSessionDetectWithOptions({
+    required Session that,
+    required String imagePath,
+    bool? tileLarge,
   });
 
   Future<ModelHashes> crateApiSessionHashes({required Session that});
@@ -102,6 +113,7 @@ abstract class RustLibApi extends BaseApi {
     required bool force,
     int? maxSide,
     int? jpegQuality,
+    bool? tileLarge,
   });
 
   Future<RegionMaskData?> crateApiSessionSegmentRegion({
@@ -118,6 +130,11 @@ abstract class RustLibApi extends BaseApi {
   void crateApiSessionSetThreshold({
     required Session that,
     required ThresholdPreset preset,
+  });
+
+  void crateApiSessionSetTileLarge({
+    required Session that,
+    required bool enabled,
   });
 
   Future<int> crateApiVideoProjectAddManual({
@@ -191,7 +208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<Detected> crateApiSessionDetect({
+  Future<ImageAdvice?> crateApiSessionCheckLargeImage({
     required Session that,
     required String imagePath,
   }) {
@@ -212,6 +229,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_image_advice,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionCheckLargeImageConstMeta,
+        argValues: [that, imagePath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCheckLargeImageConstMeta =>
+      const TaskConstMeta(
+        debugName: "Session_check_large_image",
+        argNames: ["that", "imagePath"],
+      );
+
+  @override
+  Future<Detected> crateApiSessionDetect({
+    required Session that,
+    required String imagePath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(imagePath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
           decodeSuccessData: sse_decode_detected,
           decodeErrorData: sse_decode_AnyhowException,
         ),
@@ -228,6 +283,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<Detected> crateApiSessionDetectWithOptions({
+    required Session that,
+    required String imagePath,
+    bool? tileLarge,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(imagePath, serializer);
+          sse_encode_opt_box_autoadd_bool(tileLarge, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_detected,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSessionDetectWithOptionsConstMeta,
+        argValues: [that, imagePath, tileLarge],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionDetectWithOptionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Session_detect_with_options",
+        argNames: ["that", "imagePath", "tileLarge"],
+      );
+
+  @override
   Future<ModelHashes> crateApiSessionHashes({required Session that}) {
     return handler.executeNormal(
       NormalTask(
@@ -240,7 +335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 4,
             port: port_,
           );
         },
@@ -268,7 +363,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_model_info,
@@ -298,7 +393,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 6,
             port: port_,
           );
         },
@@ -329,6 +424,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required bool force,
     int? maxSide,
     int? jpegQuality,
+    bool? tileLarge,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -345,10 +441,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_bool(force, serializer);
           sse_encode_opt_box_autoadd_u_32(maxSide, serializer);
           sse_encode_opt_box_autoadd_u_8(jpegQuality, serializer);
+          sse_encode_opt_box_autoadd_bool(tileLarge, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 7,
             port: port_,
           );
         },
@@ -366,6 +463,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           force,
           maxSide,
           jpegQuality,
+          tileLarge,
         ],
         apiImpl: this,
       ),
@@ -384,6 +482,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "force",
           "maxSide",
           "jpegQuality",
+          "tileLarge",
         ],
       );
 
@@ -406,7 +505,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -441,7 +540,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_String(classes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -474,7 +573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_threshold_preset(preset, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -491,6 +590,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "Session_set_threshold",
         argNames: ["that", "preset"],
+      );
+
+  @override
+  void crateApiSessionSetTileLarge({
+    required Session that,
+    required bool enabled,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+            that,
+            serializer,
+          );
+          sse_encode_bool(enabled, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSessionSetTileLargeConstMeta,
+        argValues: [that, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionSetTileLargeConstMeta =>
+      const TaskConstMeta(
+        debugName: "Session_set_tile_large",
+        argNames: ["that", "enabled"],
       );
 
   @override
@@ -512,7 +644,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -556,7 +688,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 10,
+              funcId: 13,
               port: port_,
             );
           },
@@ -593,7 +725,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_32(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_track_box,
@@ -639,7 +771,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 12,
+              funcId: 15,
               port: port_,
             );
           },
@@ -672,7 +804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(videoPath, serializer);
           sse_encode_String(cacheDir, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -705,7 +837,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_32(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -734,7 +866,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_video_summary,
@@ -769,7 +901,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 19,
             port: port_,
           );
         },
@@ -805,7 +937,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 20,
             port: port_,
           );
         },
@@ -945,6 +1077,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
   ExportResult dco_decode_box_autoadd_export_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_export_result(raw);
@@ -960,6 +1098,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FrameCheck dco_decode_box_autoadd_frame_check(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_frame_check(raw);
+  }
+
+  @protected
+  ImageAdvice dco_decode_box_autoadd_image_advice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_image_advice(raw);
   }
 
   @protected
@@ -1094,6 +1238,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ImageAdvice dco_decode_image_advice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return ImageAdvice(
+      width: dco_decode_u_32(arr[0]),
+      height: dco_decode_u_32(arr[1]),
+      tileCount: dco_decode_u_32(arr[2]),
+      fittedWidth: dco_decode_u_32(arr[3]),
+      fittedHeight: dco_decode_u_32(arr[4]),
+    );
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
@@ -1187,6 +1346,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
   ExportResult? dco_decode_opt_box_autoadd_export_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_export_result(raw);
@@ -1196,6 +1361,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FrameCheck? dco_decode_opt_box_autoadd_frame_check(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_frame_check(raw);
+  }
+
+  @protected
+  ImageAdvice? dco_decode_opt_box_autoadd_image_advice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_image_advice(raw);
   }
 
   @protected
@@ -1512,6 +1683,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bool(deserializer));
+  }
+
+  @protected
   ExportResult sse_decode_box_autoadd_export_result(
     SseDeserializer deserializer,
   ) {
@@ -1529,6 +1706,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FrameCheck sse_decode_box_autoadd_frame_check(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_frame_check(deserializer));
+  }
+
+  @protected
+  ImageAdvice sse_decode_box_autoadd_image_advice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_image_advice(deserializer));
   }
 
   @protected
@@ -1651,6 +1836,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  ImageAdvice sse_decode_image_advice(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_tileCount = sse_decode_u_32(deserializer);
+    var var_fittedWidth = sse_decode_u_32(deserializer);
+    var var_fittedHeight = sse_decode_u_32(deserializer);
+    return ImageAdvice(
+      width: var_width,
+      height: var_height,
+      tileCount: var_tileCount,
+      fittedWidth: var_fittedWidth,
+      fittedHeight: var_fittedHeight,
+    );
   }
 
   @protected
@@ -1799,6 +2001,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bool(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ExportResult? sse_decode_opt_box_autoadd_export_result(
     SseDeserializer deserializer,
   ) {
@@ -1819,6 +2032,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_frame_check(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ImageAdvice? sse_decode_opt_box_autoadd_image_advice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_image_advice(deserializer));
     } else {
       return null;
     }
@@ -2188,6 +2414,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_export_result(
     ExportResult self,
     SseSerializer serializer,
@@ -2209,6 +2441,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_frame_check(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_image_advice(
+    ImageAdvice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_image_advice(self, serializer);
   }
 
   @protected
@@ -2322,6 +2563,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_image_advice(ImageAdvice self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_u_32(self.tileCount, serializer);
+    sse_encode_u_32(self.fittedWidth, serializer);
+    sse_encode_u_32(self.fittedHeight, serializer);
   }
 
   @protected
@@ -2460,6 +2711,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_export_result(
     ExportResult? self,
     SseSerializer serializer,
@@ -2482,6 +2743,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_frame_check(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_image_advice(
+    ImageAdvice? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_image_advice(self, serializer);
     }
   }
 
@@ -2672,10 +2946,30 @@ class SessionImpl extends RustOpaque implements Session {
         RustLib.instance.api.rust_arc_decrement_strong_count_SessionPtr,
   );
 
+  /// Inspects image header dimensions + EXIF without decoding pixels and
+  /// returns an advisory if the image is oversized enough to offer a one-time
+  /// downscale vs tiling choice.
+  Future<ImageAdvice?> checkLargeImage({required String imagePath}) => RustLib
+      .instance
+      .api
+      .crateApiSessionCheckLargeImage(that: this, imagePath: imagePath);
+
   /// Detections to show (pre-selected ones and the review band) and the
   /// hidden ones below it.
   Future<Detected> detect({required String imagePath}) => RustLib.instance.api
       .crateApiSessionDetect(that: this, imagePath: imagePath);
+
+  /// Like [`Session::detect`], with an optional one-time `tile_large` override
+  /// (`Some(true)` = tile this image once, `Some(false)` = downscale whole
+  /// image once, `None` = use session default).
+  Future<Detected> detectWithOptions({
+    required String imagePath,
+    bool? tileLarge,
+  }) => RustLib.instance.api.crateApiSessionDetectWithOptions(
+    that: this,
+    imagePath: imagePath,
+    tileLarge: tileLarge,
+  );
 
   /// The model files' hashes, read from disk on first call. The app replaces
   /// the files only together with the session, so they match what was loaded.
@@ -2697,6 +2991,7 @@ class SessionImpl extends RustOpaque implements Session {
     required bool force,
     int? maxSide,
     int? jpegQuality,
+    bool? tileLarge,
   }) => RustLib.instance.api.crateApiSessionRedactAndExport(
     that: this,
     imagePath: imagePath,
@@ -2706,10 +3001,11 @@ class SessionImpl extends RustOpaque implements Session {
     force: force,
     maxSide: maxSide,
     jpegQuality: jpegQuality,
+    tileLarge: tileLarge,
   );
 
   /// Computes a person silhouette contour mask inside `rect` on demand
-  /// (for manually drawn or tapped `person` boxes).
+  /// (for manually drawn, edited, or tapped `person` boxes).
   Future<RegionMaskData?> segmentRegion({
     required String imagePath,
     required PixelRect rect,
@@ -2726,6 +3022,11 @@ class SessionImpl extends RustOpaque implements Session {
   /// Scales every class's thresholds: low pre-selects more, high less.
   void setThreshold({required ThresholdPreset preset}) => RustLib.instance.api
       .crateApiSessionSetThreshold(that: this, preset: preset);
+
+  /// Sets the default tiling mode for oversized/ultra-long images (`false` =
+  /// single uncropped pass by default; `true` = overlapping tiling).
+  void setTileLarge({required bool enabled}) => RustLib.instance.api
+      .crateApiSessionSetTileLarge(that: this, enabled: enabled);
 }
 
 @sealed

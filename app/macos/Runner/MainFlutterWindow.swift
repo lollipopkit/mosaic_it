@@ -33,6 +33,14 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
           return
         }
         result(Self.copyImageToPasteboard(path: path))
+      case "readClipboardImage":
+        guard let delegate = appDelegate else {
+          result([String]())
+          return
+        }
+        delegate.readClipboardImages { paths in
+          result(paths)
+        }
       case "prepareImage":
         guard
           let args = call.arguments as? [String: Any],

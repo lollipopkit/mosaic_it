@@ -680,6 +680,22 @@ pub fn export_check(
     export_check_masked(det, src, out, prev, &items, pad, style)
 }
 
+/// Like [`export_check`] with explicit [`DetectOptions`].
+#[allow(clippy::too_many_arguments)]
+pub fn export_check_with_options(
+    det: &mut Detector,
+    src: &RgbImage,
+    out: &RgbImage,
+    prev: Option<&Candidates>,
+    boxes: &[Obb],
+    pad: f32,
+    style: RedactStyle,
+    opts: &DetectOptions,
+) -> Result<ExportCheck> {
+    let items: Vec<RedactRegion> = boxes.iter().copied().map(RedactRegion::from_obb).collect();
+    export_check_masked_with_options(det, src, out, prev, &items, pad, style, opts)
+}
+
 fn is_covered_by_redactions(
     d: &Detection,
     unmasked_padded: &[Obb],
@@ -721,6 +737,7 @@ pub fn export_check_masked(
 ) -> Result<ExportCheck> {
     let opts = DetectOptions {
         camera_photo: prev.is_some_and(Candidates::camera_photo),
+        tile_large: prev.is_some_and(Candidates::tile_large),
         ..Default::default()
     };
     export_check_masked_with_options(det, src, out, prev, items, pad, style, &opts)
@@ -761,10 +778,14 @@ pub fn export_check_masked_with_options(
         .collect();
     let silhouette_obbs: Vec<Obb> = geoms.iter().filter_map(RegionGeom::silhouette_obb).collect();
     let cands = match prev {
-        Some(p) if p.min_score() <= opts.min_score && p.camera_photo() == opts.camera_photo => {
+        Some(p)
+            if p.min_score() <= opts.min_score
+                && p.camera_photo() == opts.camera_photo
+                && p.tile_large() == opts.tile_large =>
+        {
             det.redetect(p, src, out)?
         }
-        _ => det.candidates_for(out, opts.min_score, opts.camera_photo)?,
+        _ => det.candidates_with_options(out, opts)?,
     };
     let surviving = det
         .detections_for(out, &cands, opts)?

@@ -638,4 +638,29 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => '모두 오탐 표시';
+
+  @override
+  String get tileLargeImages => '큰 이미지 분할 감지';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return '큰 이미지 ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => '전체 축소 (이번만)';
+
+  @override
+  String get largeImageTileOnce => '분할 감지 (이번만)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count개 타일';
+  }
+
+  @override
+  String get pasteImage => '이미지 붙여넣기';
+
+  @override
+  String get noClipboardImage => '클립보드에 이미지가 없습니다';
 }

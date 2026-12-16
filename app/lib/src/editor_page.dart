@@ -4,8 +4,16 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:fl_lib/fl_lib.dart'
-    show ContextMenuAction, Frosted, ScreenEdge, SystemBars, showContextMenu;
+    show
+        ContextMenuAction,
+        Frosted,
+        ScreenEdge,
+        SheetScaffold,
+        SystemBars,
+        showContextMenu,
+        showResizableSheet;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -94,6 +102,7 @@ class _EditorPageState extends State<EditorPage> {
   });
   String? _busy;
   bool _picking = false;
+  bool _opening = false;
   bool _exporting = false;
 
   /// Taps on boxes merge them into [_mergeFrom] (the first one tapped when
@@ -298,6 +307,31 @@ class _EditorPageState extends State<EditorPage> {
     _setSession(s);
   });
 
+  Future<bool?> _askLargeImageMode(ImageAdvice advice) =>
+      showResizableSheet<bool>(
+        context,
+        builder: (sheetContext) {
+          final l = AppLocalizations.of(sheetContext);
+          return SheetScaffold.rows(
+            title: Text(l.largeImageTitle(advice.width, advice.height)),
+            rows: [
+              ListTile(
+                leading: const Icon(Icons.aspect_ratio),
+                title: Text(l.largeImageDownscaleOnce),
+                subtitle: Text('${advice.fittedWidth}×${advice.fittedHeight}'),
+                onTap: () => Navigator.of(sheetContext).pop(false),
+              ),
+              ListTile(
+                leading: const Icon(Icons.grid_view_outlined),
+                title: Text(l.largeImageTileOnce),
+                subtitle: Text(l.largeImageTileCount(advice.tileCount)),
+                onTap: () => Navigator.of(sheetContext).pop(true),
+              ),
+            ],
+          );
+        },
+      );
+
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -335,7 +369,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _maybeDrainIncoming() {
-    if (_drainingIncoming || _exporting || _busy != null) return;
+    if (_drainingIncoming || _opening || _exporting || _busy != null) return;
     if (_incomingQueue.isEmpty || !mounted) return;
     unawaited(_drainIncomingQueue());
   }
@@ -344,7 +378,7 @@ class _EditorPageState extends State<EditorPage> {
     _drainingIncoming = true;
     try {
       while (_incomingQueue.isNotEmpty && mounted) {
-        if (_exporting || _busy != null) break;
+        if (_opening || _exporting || _busy != null) break;
         final batch = _incomingQueue.removeAt(0);
         final openedVideo = await _openPaths(batch);
         // Stop draining after pushing VideoPage so queued batches do not
@@ -359,8 +393,8 @@ class _EditorPageState extends State<EditorPage> {
   static bool _isVideoPath(String path) =>
       _videoExts.contains(PlatformBridge.extensionOf(path));
 
-  Shot _prepareShot(File image, Detected detected) {
-    final shot = Shot.detected(image, detected);
+  Shot _prepareShot(File image, Detected detected, {bool? tileLarge}) {
+    final shot = Shot.detected(image, detected, tileLarge: tileLarge);
     AdaptivePrefs.instance.apply(
       shot,
       enabled: _settings.adaptivePreselect,
@@ -374,12 +408,12 @@ class _EditorPageState extends State<EditorPage> {
   /// Opens the native zero-permission media picker (PHPicker on iOS, Photo
   /// Picker on Android, file dialog on desktop).
   Future<void> _pickMedia() async {
-    if (_picking || _busy != null || _exporting) return;
+    if (_picking || _opening || _busy != null || _exporting) return;
     if (_model == null || _info == null) {
       _toast(_l.chooseModelFirst);
       return;
     }
-    _picking = true;
+    setState(() => _picking = true);
     final List<String> paths;
     try {
       if (_mobile) {
@@ -404,10 +438,132 @@ class _EditorPageState extends State<EditorPage> {
       if (mounted) _toast('$e');
       return;
     } finally {
-      _picking = false;
+      if (mounted) {
+        setState(() => _picking = false);
+      } else {
+        _picking = false;
+      }
     }
     if (paths.isEmpty || !mounted) return;
     _enqueueIncoming(paths);
+  }
+
+  /// Reads image(s) from the system clipboard and opens them in the editor.
+  Future<void> _pasteFromClipboard() async {
+    if (_picking || _opening || _busy != null || _exporting) return;
+    if (_model == null || _info == null) {
+      _toast(_l.chooseModelFirst);
+      return;
+    }
+    setState(() => _picking = true);
+    final List<String> paths;
+    try {
+      paths = await PlatformBridge.readClipboardImages();
+    } catch (e) {
+      if (mounted) _toast('$e');
+      return;
+    } finally {
+      if (mounted) {
+        setState(() => _picking = false);
+      } else {
+        _picking = false;
+      }
+    }
+    if (!mounted) return;
+    if (paths.isEmpty) {
+      _toast(_l.noClipboardImage);
+      return;
+    }
+    _enqueueIncoming(paths);
+  }
+
+  bool _canRunShortcut() {
+    if (!mounted || _exporting || _opening || _picking) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx != null &&
+        (ctx.widget is EditableText ||
+            ctx.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return false;
+    }
+    return true;
+  }
+
+  KeyEventResult _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (!_canRunShortcut()) return KeyEventResult.ignored;
+
+    final isRepeat = event is KeyRepeatEvent;
+    final hw = HardwareKeyboard.instance;
+    final primary = hw.isMetaPressed || hw.isControlPressed;
+    final alt = hw.isAltPressed;
+    final shift = hw.isShiftPressed;
+    final key = event.logicalKey;
+    final s = _editSession;
+    final idle = _busy == null;
+    final ready = idle && _model != null;
+
+    if (primary && !alt) {
+      if (key == LogicalKeyboardKey.keyZ) {
+        if (shift) {
+          if (idle && s != null && s.canRedo) {
+            s.redo();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        }
+        if (idle && s != null && s.canUndo) {
+          s.undo();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+      if (key == LogicalKeyboardKey.keyY && !shift) {
+        if (idle && s != null && s.canRedo) {
+          s.redo();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+      if (!isRepeat && !shift) {
+        if (key == LogicalKeyboardKey.keyV && ready) {
+          unawaited(_pasteFromClipboard());
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.keyO && ready) {
+          unawaited(_pickMedia());
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.keyS && idle && s != null) {
+          unawaited(_openExport());
+          return KeyEventResult.handled;
+        }
+      }
+    }
+
+    if (!primary && !alt && !shift && !isRepeat) {
+      if ((key == LogicalKeyboardKey.delete ||
+              key == LogicalKeyboardKey.backspace) &&
+          idle &&
+          s != null &&
+          s.active != null) {
+        s.remove(s.active!);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.escape) {
+        if (_merging) {
+          _mergePick(null);
+          return KeyEventResult.handled;
+        }
+        if (s?.active != null) {
+          s!.active = null;
+          return KeyEventResult.handled;
+        }
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   /// Opens image [paths] in the editor. Video files are ignored until native
@@ -430,44 +586,106 @@ class _EditorPageState extends State<EditorPage> {
     ];
     if (images.isEmpty) return false;
 
-    final shots = <Shot>[];
+    final preparedEntries = <({File file, ImageAdvice? advice})>[];
+    final createdTemps = <String>{};
+    final keptTemps = <String>{};
     Object? firstError;
-    await _run(_l.detecting, () async {
-      for (final (i, image) in images.indexed) {
-        if (!mounted) return;
-        if (images.length > 1) {
-          setState(() => _busy = _l.detectingProgress(i + 1, images.length));
+    bool? tileLargeOverride;
+    ImageAdvice? firstAdvice;
+    final defaultTileLarge = _settings.tileLarge;
+
+    setState(() => _opening = true);
+    try {
+      await _run(_l.detecting, () async {
+        for (final image in images) {
+          if (!mounted) return;
+          try {
+            final preparedPath = await PlatformBridge.prepareImage(image.path);
+            if (preparedPath != image.path) createdTemps.add(preparedPath);
+            final prepared = File(preparedPath);
+            ImageAdvice? advice;
+            if (!defaultTileLarge) {
+              try {
+                advice = await s.checkLargeImage(imagePath: prepared.path);
+              } catch (_) {}
+            }
+            firstAdvice ??= advice;
+            preparedEntries.add((file: prepared, advice: advice));
+          } catch (e) {
+            firstError ??= e;
+          }
         }
-        try {
-          final preparedPath = await PlatformBridge.prepareImage(image.path);
-          final prepared = File(preparedPath);
-          final d = await s.detect(imagePath: prepared.path);
-          shots.add(_prepareShot(prepared, d));
-        } catch (e) {
-          firstError ??= e;
+      });
+      if (!mounted) return false;
+      if (preparedEntries.isEmpty) {
+        if (firstError != null) _toast(_message(firstError!));
+        return false;
+      }
+      if (firstAdvice case final advice?) {
+        final choice = await _askLargeImageMode(advice);
+        if (choice == null || !mounted) return false;
+        tileLargeOverride = choice;
+      }
+
+      final shots = <Shot>[];
+      await _run(_l.detecting, () async {
+        for (final (i, entry) in preparedEntries.indexed) {
+          if (!mounted) return;
+          if (preparedEntries.length > 1) {
+            setState(
+              () => _busy = _l.detectingProgress(i + 1, preparedEntries.length),
+            );
+          }
+          final shotTileLarge = entry.advice != null ? tileLargeOverride : null;
+          try {
+            final d = await s.detectWithOptions(
+              imagePath: entry.file.path,
+              tileLarge: shotTileLarge,
+            );
+            shots.add(
+              _prepareShot(
+                entry.file,
+                d,
+                tileLarge: shotTileLarge ?? defaultTileLarge,
+              ),
+            );
+          } catch (e) {
+            firstError ??= e;
+          }
         }
+        if (shots.isEmpty && firstError != null) {
+          throw firstError!;
+        }
+      });
+      if (shots.isEmpty || !mounted) return false;
+      keptTemps.addAll(shots.map((shot) => shot.image.path));
+      if (firstError != null) {
+        _toast(_message(firstError!));
       }
-      if (shots.isEmpty && firstError != null) {
-        throw firstError!;
+      final next = EditSession(shots)..addListener(_changed);
+      final prev = _editSession;
+      setState(() {
+        _editSession = next;
+        _merging = false;
+        _mergeFrom = null;
+        _peekPointers.clear();
+        _peeking = false;
+        _learnedShots.clear();
+      });
+      prev?.removeListener(_changed);
+      prev?.dispose();
+      return false;
+    } finally {
+      if (mounted) {
+        setState(() => _opening = false);
+      } else {
+        _opening = false;
       }
-    });
-    if (shots.isEmpty || !mounted) return false;
-    if (firstError != null) {
-      _toast(_message(firstError!));
+      final unusedTemps = createdTemps.difference(keptTemps);
+      if (unusedTemps.isNotEmpty) {
+        unawaited(_deleteTempFiles(unusedTemps));
+      }
     }
-    final next = EditSession(shots)..addListener(_changed);
-    final prev = _editSession;
-    setState(() {
-      _editSession = next;
-      _merging = false;
-      _mergeFrom = null;
-      _peekPointers.clear();
-      _peeking = false;
-      _learnedShots.clear();
-    });
-    prev?.removeListener(_changed);
-    prev?.dispose();
-    return false;
   }
 
   // --- boxes --------------------------------------------------------------
@@ -632,7 +850,7 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _openExport() async {
     final s = _editSession;
     if (s == null || _exporting) return;
-    _exporting = true;
+    setState(() => _exporting = true);
     try {
       final target = await showExportSheet(
         context,
@@ -652,7 +870,11 @@ class _EditorPageState extends State<EditorPage> {
         if (mounted) _toast('$e');
       }
     } finally {
-      _exporting = false;
+      if (mounted) {
+        setState(() => _exporting = false);
+      } else {
+        _exporting = false;
+      }
       _maybeDrainIncoming();
     }
   }
@@ -814,6 +1036,7 @@ class _EditorPageState extends State<EditorPage> {
           fill: _settings.fill,
           force: force,
           maxSide: maxSide == 0 ? null : maxSide,
+          tileLarge: shot.tileLarge,
         );
       },
     );
@@ -973,13 +1196,42 @@ class _EditorPageState extends State<EditorPage> {
     final selected = shot == null
         ? 0
         : shot.boxes.where((b) => b.selected).length;
-    final idle = _busy == null;
+    final idle = _busy == null && !_picking && !_opening && !_exporting;
     final ready = idle && _model != null;
     final failed = idle && _model == null && _standalone;
     Widget gap(double v) => SizedBox(width: v, height: v);
     Widget round(Widget button) => Frosted(
       shape: const CircleBorder(),
       child: SizedBox.square(dimension: 44, child: Center(child: button)),
+    );
+
+    const pillButtonStyle = ButtonStyle(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+    final mediaInput = Frosted(
+      child: Flex(
+        direction: railAxis,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (tip, icon, onPressed) in [
+            (_l.selectMedia, Icons.add_photo_alternate_outlined, _pickMedia),
+            (_l.pasteImage, Icons.content_paste_outlined, _pasteFromClipboard),
+          ])
+            IconButton(
+              style: pillButtonStyle,
+              constraints: BoxConstraints.tight(
+                railAxis == Axis.vertical
+                    ? const Size(44, 40)
+                    : const Size(40, 44),
+              ),
+              padding: EdgeInsets.zero,
+              tooltip: tip,
+              icon: Icon(icon, size: 20),
+              onPressed: ready ? onPressed : null,
+            ),
+        ],
+      ),
     );
 
     final undoRedo = Frosted(
@@ -992,6 +1244,7 @@ class _EditorPageState extends State<EditorPage> {
             (_l.redo, Icons.redo, s?.canRedo ?? false, s?.redo),
           ])
             IconButton(
+              style: pillButtonStyle,
               constraints: BoxConstraints.tight(
                 railAxis == Axis.vertical
                     ? const Size(44, 40)
@@ -1060,14 +1313,7 @@ class _EditorPageState extends State<EditorPage> {
       direction: railAxis,
       mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        round(
-          IconButton(
-            padding: EdgeInsets.zero,
-            tooltip: _l.selectMedia,
-            onPressed: ready ? _pickMedia : null,
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 20),
-          ),
-        ),
+        mediaInput,
         gap(4),
         undoRedo,
         if (compact) gap(12) else const Spacer(),
@@ -1086,6 +1332,7 @@ class _EditorPageState extends State<EditorPage> {
           style: const ButtonStyle(
             fixedSize: WidgetStatePropertyAll(Size.square(44)),
             padding: WidgetStatePropertyAll(EdgeInsets.zero),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           tooltip: _l.export,
           onPressed: idle && s != null ? _openExport : null,
@@ -1106,7 +1353,7 @@ class _EditorPageState extends State<EditorPage> {
           )
         : wide
         ? LayoutBuilder(
-            builder: (context, c) => c.maxHeight < 280
+            builder: (context, c) => c.maxHeight < 332
                 ? Center(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1115,7 +1362,16 @@ class _EditorPageState extends State<EditorPage> {
                   )
                 : buildActionsFlex(compact: false),
           )
-        : buildActionsFlex(compact: false);
+        : LayoutBuilder(
+            builder: (context, c) => c.maxWidth < 316
+                ? Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: buildActionsFlex(compact: true),
+                    ),
+                  )
+                : buildActionsFlex(compact: false),
+          );
 
     final toolButtons = [
       ToolButton(
@@ -1328,97 +1584,238 @@ class _EditorPageState extends State<EditorPage> {
       size,
     );
 
-    return Scaffold(
-      backgroundColor: scheme.surfaceContainerLowest,
-      body: Stack(
-        key: _viewKey,
-        children: [
-          Positioned.fill(
-            child: s != null && shot != null
-                ? BoxEditor(
-                    key: ValueKey(shot),
-                    session: s,
-                    drawing: _drawing && !_merging,
-                    fill: _settings.fill,
-                    onLongPress: _boxMenu,
-                    merging: _merging,
-                    mergeFrom: _mergeFrom,
-                    onMergePick: _mergePick,
-                    peekOriginal: _peeking,
-                    fitPadding: fitPadding,
-                    onNeedMask: (b) => _segmentBox(shot, b),
-                  )
-                : Center(
-                    child: Padding(
-                      padding: fitPadding,
-                      child: failed
-                          ? FilledButton.icon(
-                              onPressed: _loadAndDrain,
-                              icon: const Icon(Icons.refresh),
-                              label: Text(_l.retry),
-                            )
-                          : FilledButton.icon(
-                              onPressed: ready ? _pickMedia : null,
-                              icon: const Icon(Icons.photo_library_outlined),
-                              label: Text(_l.selectMedia),
-                            ),
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    final Widget page = FocusScope(
+      autofocus: true,
+      onKeyEvent: (_, event) => _handleKeyEvent(event),
+      child: Scaffold(
+        backgroundColor: scheme.surfaceContainerLowest,
+        body: Stack(
+          key: _viewKey,
+          children: [
+            Positioned.fill(
+              child: s != null && shot != null
+                  ? BoxEditor(
+                      key: ValueKey(shot),
+                      session: s,
+                      drawing: _drawing && !_merging,
+                      fill: _settings.fill,
+                      onLongPress: _boxMenu,
+                      merging: _merging,
+                      mergeFrom: _mergeFrom,
+                      onMergePick: _mergePick,
+                      peekOriginal: _peeking,
+                      fitPadding: fitPadding,
+                      onNeedMask: (b) => _segmentBox(shot, b),
+                    )
+                  : Center(
+                      child: Padding(
+                        padding: fitPadding,
+                        child: failed
+                            ? FilledButton.icon(
+                                onPressed: _loadAndDrain,
+                                icon: const Icon(Icons.refresh),
+                                label: Text(_l.retry),
+                              )
+                            : Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: ready ? _pickMedia : null,
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                    ),
+                                    label: Text(_l.selectMedia),
+                                  ),
+                                  FilledButton.tonalIcon(
+                                    onPressed: ready
+                                        ? _pasteFromClipboard
+                                        : null,
+                                    icon: const Icon(
+                                      Icons.content_paste_outlined,
+                                    ),
+                                    label: Text(_l.pasteImage),
+                                  ),
+                                ],
+                              ),
+                      ),
                     ),
-                  ),
-          ),
-          if (wide || inStatus) ...[
-            Positioned.fromRect(rect: actionsRail, child: actions),
-            if (stripRect != null)
-              Positioned.fromRect(rect: stripRect, child: strip!),
-            Positioned(
-              left: fitPadding.left,
-              right: fitPadding.right,
-              top: 0,
-              child: SafeArea(
-                left: false,
-                right: false,
-                bottom: false,
-                child: Column(children: notices),
-              ),
             ),
-          ] else
-            Positioned(
-              left: topBar.left,
-              width: topBar.width,
-              top: topBar.center.dy - _actionBar / 2,
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: _actionBar,
-                    child: Center(
-                      child: SizedBox(height: _control, child: actions),
+            if (wide || inStatus) ...[
+              Positioned.fromRect(rect: actionsRail, child: actions),
+              if (stripRect != null)
+                Positioned.fromRect(rect: stripRect, child: strip!),
+              Positioned(
+                left: fitPadding.left,
+                right: fitPadding.right,
+                top: 0,
+                child: SafeArea(
+                  left: false,
+                  right: false,
+                  bottom: false,
+                  child: Column(children: notices),
+                ),
+              ),
+            ] else
+              Positioned(
+                left: topBar.left,
+                width: topBar.width,
+                top: topBar.center.dy - _actionBar / 2,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: _actionBar,
+                      child: Center(
+                        child: SizedBox(height: _control, child: actions),
+                      ),
                     ),
-                  ),
-                  ...notices,
-                ],
+                    ...notices,
+                  ],
+                ),
               ),
-            ),
-          if (wide)
-            Positioned.fromRect(rect: toolsRail, child: toolBar)
-          else
-            Positioned(
-              left: math.max(0.0, bottomBar.left - 8),
-              width: math.min(
-                size.width - math.max(0.0, bottomBar.left - 8),
-                bottomBar.width + 16,
+            if (wide)
+              Positioned.fromRect(rect: toolsRail, child: toolBar)
+            else
+              Positioned(
+                left: math.max(0.0, bottomBar.left - 8),
+                width: math.min(
+                  size.width - math.max(0.0, bottomBar.left - 8),
+                  bottomBar.width + 16,
+                ),
+                bottom: math.max(
+                  0.0,
+                  size.height - bottomBar.center.dy - _toolBar / 2,
+                ),
+                child: Column(
+                  children: [
+                    ?strip,
+                    Center(child: toolBar),
+                  ],
+                ),
               ),
-              bottom: math.max(
-                0.0,
-                size.height - bottomBar.center.dy - _toolBar / 2,
-              ),
-              child: Column(
-                children: [
-                  ?strip,
-                  Center(child: toolBar),
-                ],
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
+    );
+    if (!Platform.isMacOS) return page;
+    return PlatformMenuBar(
+      menus: [
+        PlatformMenu(
+          label: _l.appTitle,
+          menus: [
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.about,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.about,
+              ),
+            PlatformMenuItemGroup(
+              members: [
+                PlatformMenuItem(
+                  label: _l.settings,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.comma,
+                    meta: true,
+                  ),
+                  onSelected: isCurrentRoute && idle ? _openSettings : null,
+                ),
+              ],
+            ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.hide,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.hide,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.hideOtherApplications,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.hideOtherApplications,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.showAllApplications,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.showAllApplications,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.quit,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.quit,
+              ),
+          ],
+        ),
+        PlatformMenu(
+          label: _l.selectMedia,
+          menus: [
+            PlatformMenuItem(
+              label: _l.selectMedia,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyO,
+                meta: true,
+              ),
+              onSelected: isCurrentRoute && ready
+                  ? () => unawaited(_pickMedia())
+                  : null,
+            ),
+            PlatformMenuItem(
+              label: _l.export,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyS,
+                meta: true,
+              ),
+              onSelected: isCurrentRoute && idle && s != null
+                  ? () => unawaited(_openExport())
+                  : null,
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: _l.undo,
+          menus: [
+            PlatformMenuItem(
+              label: _l.undo,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyZ,
+                meta: true,
+              ),
+              onSelected: isCurrentRoute && idle && s != null && s.canUndo
+                  ? s.undo
+                  : null,
+            ),
+            PlatformMenuItem(
+              label: _l.redo,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyZ,
+                meta: true,
+                shift: true,
+              ),
+              onSelected: isCurrentRoute && idle && s != null && s.canRedo
+                  ? s.redo
+                  : null,
+            ),
+            PlatformMenuItemGroup(
+              members: [
+                PlatformMenuItem(
+                  label: _l.pasteImage,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyV,
+                    meta: true,
+                  ),
+                  onSelected: isCurrentRoute && ready
+                      ? () => unawaited(_pasteFromClipboard())
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+      child: page,
     );
   }
 

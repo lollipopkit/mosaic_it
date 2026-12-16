@@ -663,4 +663,30 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'Segna tutti';
+
+  @override
+  String get tileLargeImages => 'Dividi immagini grandi';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return 'Immagine grande ($width×$height)';
+  }
+
+  @override
+  String get largeImageDownscaleOnce =>
+      'Ridimensiona intera immagine (solo ora)';
+
+  @override
+  String get largeImageTileOnce => 'Dividi in riquadri (solo ora)';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count riquadri';
+  }
+
+  @override
+  String get pasteImage => 'Incolla immagine';
+
+  @override
+  String get noClipboardImage => 'Nessuna immagine negli appunti';
 }

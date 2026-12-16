@@ -35,6 +35,7 @@ class AppSettings {
     this.threshold = ThresholdPreset.medium,
     this.offClasses = defaultOffClasses,
     this.adaptivePreselect = true,
+    this.tileLarge = false,
     this.exportFormat = ExportFormat.png,
     this.exportMaxSide = 0,
   });
@@ -56,10 +57,14 @@ class AppSettings {
   /// Adjust per-class pre-selection thresholds locally from user edits.
   bool adaptivePreselect;
 
+  /// Tile oversized/ultra-long images into overlapping windows (false by default).
+  bool tileLarge;
+
   /// Applies what the detector reads from the settings to [s].
   void applyTo(Session s) => s
     ..setOffClasses(classes: offClasses.toList())
-    ..setThreshold(preset: threshold);
+    ..setThreshold(preset: threshold)
+    ..setTileLarge(enabled: tileLarge);
 
   /// Classes detected but not pre-selected; the export check skips them.
   Set<String> offClasses;
@@ -84,6 +89,7 @@ class AppSettings {
           ThresholdPreset.medium,
       offClasses: _store.offClasses.get().toSet(),
       adaptivePreselect: _store.adaptivePreselect.get(),
+      tileLarge: _store.tileLarge.get(),
       exportFormat:
           ExportFormat.values.asNameMap()[_store.exportFormat.get()] ??
           ExportFormat.png,
@@ -97,6 +103,7 @@ class AppSettings {
     _store.threshold.set(threshold.name),
     _store.offClasses.set(offClasses.toList()),
     _store.adaptivePreselect.set(adaptivePreselect),
+    _store.tileLarge.set(tileLarge),
     _store.exportFormat.set(exportFormat.name),
     _store.exportMaxSide.set(exportMaxSide),
   ]);
@@ -301,6 +308,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 : null,
             value: s.adaptivePreselect,
             onChanged: (v) => _set((s) => s.adaptivePreselect = v),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.grid_view_outlined),
+            title: Text(t.tileLargeImages),
+            value: s.tileLarge,
+            onChanged: (v) => _set((s) => s.tileLarge = v),
           ),
           if (AdaptivePrefs.instance.learnedCount > 0)
             ListTile(

@@ -173,5 +173,12 @@
   "feedbackFpHint": "Yanlış aşkarlama kimi bildirmək üçün boz qırıq çərçivələrə toxunun",
   "feedbackMarkAllFp": "Hamısını işarələ",
   "contourMask": "Kontur maskası",
-  "boxMask": "Düzbucaqlı maska"
+  "boxMask": "Düzbucaqlı maska",
+  "tileLargeImages": "Böyük şəkilləri hissələrə böl",
+  "largeImageTitle": "Böyük şəkil ({width}×{height})",
+  "largeImageDownscaleOnce": "Bütöv şəkli miqyasla (yalnız bu dəfə)",
+  "largeImageTileOnce": "Hissələrə böl (yalnız bu dəfə)",
+  "largeImageTileCount": "{count} hissə",
+  "pasteImage": "Şəkil yapışdır",
+  "noClipboardImage": "Mübadilə buferində şəkil yoxdur"
 }

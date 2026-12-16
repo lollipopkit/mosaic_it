@@ -173,5 +173,12 @@
   "feedbackFpHint": "Tik op grijze stippelkaders om ze als fout-positief te melden",
   "feedbackMarkAllFp": "Alles markeren",
   "contourMask": "Contourmasker",
-  "boxMask": "Rechthoekig masker"
+  "boxMask": "Rechthoekig masker",
+  "tileLargeImages": "Grote afbeeldingen opdelen",
+  "largeImageTitle": "Grote afbeelding ({width}×{height})",
+  "largeImageDownscaleOnce": "Gehele afbeelding schalen (eenmalig)",
+  "largeImageTileOnce": "In tegels opdelen (eenmalig)",
+  "largeImageTileCount": "{count} tegels",
+  "pasteImage": "Afbeelding plakken",
+  "noClipboardImage": "Geen afbeelding op het klembord"
 }

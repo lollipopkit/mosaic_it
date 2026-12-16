@@ -173,5 +173,12 @@
   "feedbackFpHint": "Tocca i riquadri grigi tratteggiati per segnalarli come falsi positivi",
   "feedbackMarkAllFp": "Segna tutti",
   "contourMask": "Maschera di contorno",
-  "boxMask": "Maschera rettangolare"
+  "boxMask": "Maschera rettangolare",
+  "tileLargeImages": "Dividi immagini grandi",
+  "largeImageTitle": "Immagine grande ({width}×{height})",
+  "largeImageDownscaleOnce": "Ridimensiona intera immagine (solo ora)",
+  "largeImageTileOnce": "Dividi in riquadri (solo ora)",
+  "largeImageTileCount": "{count} riquadri",
+  "pasteImage": "Incolla immagine",
+  "noClipboardImage": "Nessuna immagine negli appunti"
 }

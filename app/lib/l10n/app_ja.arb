@@ -173,5 +173,12 @@
   "feedbackFpHint": "灰色の破線枠をタップすると誤検出として報告できます",
   "feedbackMarkAllFp": "すべて誤検出にする",
   "contourMask": "輪郭モザイク",
-  "boxMask": "矩形モザイク"
+  "boxMask": "矩形モザイク",
+  "tileLargeImages": "大きい画像を分割検出",
+  "largeImageTitle": "大きい画像（{width}×{height}）",
+  "largeImageDownscaleOnce": "全体を縮小（今回のみ）",
+  "largeImageTileOnce": "分割検出（今回のみ）",
+  "largeImageTileCount": "{count} タイル",
+  "pasteImage": "画像を貼り付け",
+  "noClipboardImage": "クリップボードに画像がありません"
 }

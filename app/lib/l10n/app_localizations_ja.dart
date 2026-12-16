@@ -639,4 +639,29 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get feedbackMarkAllFp => 'すべて誤検出にする';
+
+  @override
+  String get tileLargeImages => '大きい画像を分割検出';
+
+  @override
+  String largeImageTitle(int width, int height) {
+    return '大きい画像（$width×$height）';
+  }
+
+  @override
+  String get largeImageDownscaleOnce => '全体を縮小（今回のみ）';
+
+  @override
+  String get largeImageTileOnce => '分割検出（今回のみ）';
+
+  @override
+  String largeImageTileCount(int count) {
+    return '$count タイル';
+  }
+
+  @override
+  String get pasteImage => '画像を貼り付け';
+
+  @override
+  String get noClipboardImage => 'クリップボードに画像がありません';
 }

@@ -173,5 +173,12 @@
   "feedbackFpHint": "Нажмите на серые пунктирные рамки, чтобы отметить их как ложное срабатывание",
   "feedbackMarkAllFp": "Отметить все",
   "contourMask": "Маска по контуру",
-  "boxMask": "Прямоугольная маска"
+  "boxMask": "Прямоугольная маска",
+  "tileLargeImages": "Разбивать большие изображения",
+  "largeImageTitle": "Большое изображение ({width}×{height})",
+  "largeImageDownscaleOnce": "Уменьшить целиком (только сейчас)",
+  "largeImageTileOnce": "Разбить на фрагменты (только сейчас)",
+  "largeImageTileCount": "Фрагментов: {count}",
+  "pasteImage": "Вставить изображение",
+  "noClipboardImage": "В буфере обмена нет изображения"
 }

@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::model::resize;
 use crate::{
     Backend, Error, FACE, FaceDetector, ModelMeta, Obb, PERSON, PersonDetector, RawOutput, Resolution, Result,
-    RoiRefiner, scale_for, scale_for_photo, scaled_size, shape_for, tensor,
+    RoiRefiner, fit_inside, scale_for, scale_for_photo, scaled_size, shape_for, shape_for_single, tensor,
 };
 
 /// Horizontal overlap between neighbouring tiles, in pixels.
@@ -86,6 +86,17 @@ impl Detection {
     }
 }
 
+/// Advisory returned when an image exceeds the model's single-pass window by a
+/// large margin, so the UI can let the user pick downscale vs tiling once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LargeImageAdvice {
+    pub width: u32,
+    pub height: u32,
+    pub tile_count: usize,
+    pub fitted_width: u32,
+    pub fitted_height: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct DetectOptions {
     /// Candidates below this score are dropped before NMS.
@@ -95,6 +106,10 @@ pub struct DetectOptions {
     /// Image carries camera EXIF: downscale large camera frames to
     /// [`crate::PHOTO_MAX_LONG`] across all aspect ratios before tiling.
     pub camera_photo: bool,
+    /// Opt-in overlapping tiling for ultra-long or ultra-large images.
+    /// Defaults to `false` so every image runs in a single uncropped pass
+    /// fitted to the best model input shape.
+    pub tile_large: bool,
 }
 
 impl Default for DetectOptions {
@@ -104,6 +119,7 @@ impl Default for DetectOptions {
             iou: 0.6,
             max_detections: 500,
             camera_photo: false,
+            tile_large: false,
         }
     }
 }
@@ -124,6 +140,7 @@ pub struct Candidates {
     scale: [f32; 2],
     min_score: f32,
     camera_photo: bool,
+    tile_large: bool,
     /// Per run of the graph: (class, score, Obb in graph-input pixels).
     runs: Vec<Vec<(usize, f32, Obb)>>,
     /// Global overview pass candidates in graph-input pixels, when the input
@@ -142,6 +159,10 @@ impl Candidates {
 
     pub fn camera_photo(&self) -> bool {
         self.camera_photo
+    }
+
+    pub fn tile_large(&self) -> bool {
+        self.tile_large
     }
 }
 
@@ -415,8 +436,48 @@ impl Detector {
         Ok(dets)
     }
 
+    /// Returns an advisory when `(w, h)` exceeds the model's single-pass shape
+    /// enough that downscaling would shrink text noticeably or tiling would
+    /// use many tiles / high memory, so the UI can ask the user to choose
+    /// downscale vs tiling for this image once.
+    pub fn large_image_advice(&self, w: u32, h: u32, camera_photo: bool) -> Option<LargeImageAdvice> {
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let s = match self.meta.resolution {
+            Resolution::Native => 1.0,
+            Resolution::Pt2 => {
+                if camera_photo {
+                    scale_for_photo(w, h)
+                } else {
+                    scale_for(w, h)
+                }
+            }
+        };
+        let (sw, sh) = if s < 1.0 { scaled_size(w, h, s) } else { (w, h) };
+        let (tw, th) = self.single_shape(sw, sh);
+        if sw <= tw && sh <= th {
+            return None;
+        }
+        let (fw, fh) = fit_inside(sw, sh, tw, th);
+        let tile_count = self.plan_for(sw, sh, true).len();
+        let shrink = (sw as f64 / fw as f64).max(sh as f64 / fh as f64);
+        let megapixels = w as u64 * h as u64;
+        if tile_count >= 2 && (shrink >= 1.35 || tile_count >= 4 || megapixels >= 8_000_000) {
+            Some(LargeImageAdvice {
+                width: w,
+                height: h,
+                tile_count,
+                fitted_width: fw,
+                fitted_height: fh,
+            })
+        } else {
+            None
+        }
+    }
+
     pub fn detect(&mut self, img: &RgbImage, opts: &DetectOptions) -> Result<Vec<Detection>> {
-        let c = self.collect(img, opts.min_score, opts.camera_photo, None)?;
+        let c = self.collect(img, opts.min_score, opts.camera_photo, opts.tile_large, None)?;
         self.detections_for(img, &c, opts)
     }
 
@@ -429,7 +490,19 @@ impl Detector {
     /// Like [`Detector::candidates`], optionally applying camera-photograph
     /// downscaling ([`crate::scale_for_photo`]) when `camera_photo` is true.
     pub fn candidates_for(&mut self, img: &RgbImage, min_score: f32, camera_photo: bool) -> Result<Candidates> {
-        self.collect(img, min_score, camera_photo, Some(blake3::hash(img.as_raw())))
+        self.collect(img, min_score, camera_photo, false, Some(blake3::hash(img.as_raw())))
+    }
+
+    /// Like [`Detector::candidates_for`], honoring both `opts.camera_photo` and
+    /// `opts.tile_large`.
+    pub fn candidates_with_options(&mut self, img: &RgbImage, opts: &DetectOptions) -> Result<Candidates> {
+        self.collect(
+            img,
+            opts.min_score,
+            opts.camera_photo,
+            opts.tile_large,
+            Some(blake3::hash(img.as_raw())),
+        )
     }
 
     /// Candidates on `out`, given `prev` from [`Detector::candidates`] on
@@ -442,9 +515,15 @@ impl Detector {
             && prev.size == src.dimensions()
             && prev.image == Some(blake3::hash(src.as_raw()));
         if !same {
-            return self.collect(out, prev.min_score, prev.camera_photo, Some(blake3::hash(out.as_raw())));
+            return self.collect(
+                out,
+                prev.min_score,
+                prev.camera_photo,
+                prev.tile_large,
+                Some(blake3::hash(out.as_raw())),
+            );
         }
-        let plan = self.plan(prev.input.0, prev.input.1);
+        let plan = self.plan_for(prev.input.0, prev.input.1, prev.tile_large);
         let dirty: Vec<bool> = plan.iter().map(|t| changed(src, out, t, prev.scale)).collect();
         if !dirty.iter().any(|&d| d) {
             return Ok(Candidates {
@@ -455,6 +534,7 @@ impl Detector {
                 scale: prev.scale,
                 min_score: prev.min_score,
                 camera_photo: prev.camera_photo,
+                tile_large: prev.tile_large,
                 runs: prev.runs.clone(),
                 overview: prev.overview.clone(),
                 faces: prev.faces.clone(),
@@ -466,9 +546,13 @@ impl Detector {
         } else {
             Cow::Borrowed(out)
         };
-        let ov_spec = plan.first().and_then(|t| {
-            overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
-        });
+        let ov_spec = if prev.tile_large {
+            plan.first().and_then(|t| {
+                overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
+            })
+        } else {
+            None
+        };
         let (runs, overview, faces, persons) = if self.faces.is_some() || self.persons.is_some() {
             let backend = self.backend.as_mut();
             let meta = &self.meta;
@@ -541,6 +625,7 @@ impl Detector {
             scale: prev.scale,
             min_score: prev.min_score,
             camera_photo: prev.camera_photo,
+            tile_large: prev.tile_large,
             runs,
             overview,
             faces,
@@ -559,18 +644,23 @@ impl Detector {
         opts: &DetectOptions,
     ) -> Result<(Vec<Detection>, Candidates)> {
         let c = match prev {
-            Some((src, prev_c)) if prev_c.min_score <= opts.min_score && prev_c.camera_photo == opts.camera_photo => {
+            Some((src, prev_c))
+                if prev_c.min_score <= opts.min_score
+                    && prev_c.camera_photo == opts.camera_photo
+                    && prev_c.tile_large == opts.tile_large =>
+            {
                 self.redetect(prev_c, src, img)?
             }
-            _ => self.candidates_for(img, opts.min_score, opts.camera_photo)?,
+            _ => self.candidates_with_options(img, opts)?,
         };
         let dets = self.detections_for(img, &c, opts)?;
         Ok((dets, c))
     }
 
     /// `img` as the graph sees it: scaled down for a [`Resolution::Pt2`]
-    /// model, else itself.
-    fn input<'a>(&self, img: &'a RgbImage, camera_photo: bool) -> Cow<'a, RgbImage> {
+    /// model (and fitted into a single shape when `tile_large` is false), else
+    /// itself.
+    fn input<'a>(&self, img: &'a RgbImage, camera_photo: bool, tile_large: bool) -> Cow<'a, RgbImage> {
         let (w, h) = img.dimensions();
         let s = match self.meta.resolution {
             Resolution::Native => 1.0,
@@ -582,8 +672,12 @@ impl Detector {
                 }
             }
         };
-        if s < 1.0 {
-            let (sw, sh) = scaled_size(w, h, s);
+        let (mut sw, mut sh) = if s < 1.0 { scaled_size(w, h, s) } else { (w, h) };
+        if !tile_large {
+            let (tw, th) = self.single_shape(sw, sh);
+            (sw, sh) = fit_inside(sw, sh, tw, th);
+        }
+        if (sw, sh) != (w, h) {
             Cow::Owned(resize(img, sw, sh))
         } else {
             Cow::Borrowed(img)
@@ -596,13 +690,18 @@ impl Detector {
         img: &RgbImage,
         min_score: f32,
         camera_photo: bool,
+        tile_large: bool,
         image: Option<blake3::Hash>,
     ) -> Result<Candidates> {
-        let input = self.input(img, camera_photo);
-        let plan = self.plan(input.width(), input.height());
-        let ov_spec = plan.first().and_then(|t| {
-            overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
-        });
+        let input = self.input(img, camera_photo, tile_large);
+        let plan = self.plan_for(input.width(), input.height(), tile_large);
+        let ov_spec = if tile_large {
+            plan.first().and_then(|t| {
+                overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
+            })
+        } else {
+            None
+        };
         let (runs, overview, faces, persons) = if self.faces.is_some() || self.persons.is_some() {
             // Main detector (GPU/ANE), YuNet (CPU), and lightweight person
             // detector overlap on separate threads to hide auxiliary latency.
@@ -666,6 +765,7 @@ impl Detector {
             scale: [w as f32 / input.width() as f32, h as f32 / input.height() as f32],
             min_score,
             camera_photo,
+            tile_large,
             runs,
             overview,
             faces,
@@ -796,12 +896,37 @@ impl Detector {
         dets.into_iter().zip(keep).filter_map(|(d, k)| k.then_some(d)).collect()
     }
 
-    /// The runs of the graph over a `w`x`h` graph input: a grid of
-    /// overlapping tiles of the graph's input size, of the shape
-    /// [`shape_for`] picks ([`Resolution::Pt2`]), or for another dynamic
-    /// graph of up to [`DYNAMIC_TILE`] (sides of a smaller image padded to a
-    /// multiple of 32).
-    fn plan(&self, w: u32, h: u32) -> Vec<Tile> {
+    /// Graph input `(tw, th)` for a single uncropped pass (`tile_large == false`).
+    fn single_shape(&self, w: u32, h: u32) -> (u32, u32) {
+        match (self.meta.input_size, self.meta.resolution) {
+            (Some([tw, th]), _) => (tw, th),
+            (None, Resolution::Pt2) => {
+                let [tw, th] = shape_for_single(w, h, &self.meta.shapes);
+                (tw, th)
+            }
+            (None, Resolution::Native) => (
+                (DYNAMIC_TILE as u32).min(w.div_ceil(32) * 32).max(32),
+                (DYNAMIC_TILE as u32).min(h.div_ceil(32) * 32).max(32),
+            ),
+        }
+    }
+
+    /// The runs of the graph over a `w`x`h` graph input: a single uncropped
+    /// pass when `tile_large` is false, or a grid of overlapping tiles when
+    /// `tile_large` is true.
+    fn plan_for(&self, w: u32, h: u32, tile_large: bool) -> Vec<Tile> {
+        if !tile_large {
+            let (tw, th) = self.single_shape(w, h);
+            let (tw, th) = (tw as usize, th as usize);
+            return vec![Tile {
+                x: 0,
+                y: 0,
+                w: tw,
+                h: th,
+                own_x: (0.0, w.min(tw as u32) as f32),
+                own_y: (0.0, h.min(th as u32) as f32),
+            }];
+        }
         let (tw, th) = match (self.meta.input_size, self.meta.resolution) {
             (Some([tw, th]), _) => (tw as usize, th as usize),
             (None, Resolution::Pt2) => {
@@ -1118,7 +1243,6 @@ mod tests {
 
     #[test]
     fn redetect_equals_a_full_run() {
-        let opts = DetectOptions::default();
         for (input_size, resolution, size) in [
             (Some([736, 768]), Resolution::Native, (1290, 2400)),
             (Some([736, 768]), Resolution::Native, (390, 700)),
@@ -1128,7 +1252,11 @@ mod tests {
         ] {
             let (mut det, runs) = fake_at(input_size, resolution);
             let src = page(size.0, size.1);
-            let prev = det.candidates(&src, opts.min_score).unwrap();
+            let opts = DetectOptions {
+                tile_large: true,
+                ..Default::default()
+            };
+            let prev = det.candidates_with_options(&src, &opts).unwrap();
             let before = key(&det.detections(&prev, &opts).unwrap());
             let full_runs = runs.swap(0, Ordering::Relaxed);
             // One box inside a tile, one across a tile boundary.
@@ -1155,13 +1283,13 @@ mod tests {
             let other = page(size.0, size.1 + 1);
             let mut out = src.clone();
             out.put_pixel(0, 0, Rgb([1, 2, 3]));
-            let stale = det.candidates(&other, opts.min_score).unwrap();
+            let stale = det.candidates_with_options(&other, &opts).unwrap();
             let c = det.redetect(&stale, &src, &out).unwrap();
             let got = det.detections(&c, &opts).unwrap();
             assert_eq!(key(&got), key(&det.detect(&out, &opts).unwrap()));
             // Nor are another detector's: the fallback is one full run.
             let (mut twin, twin_runs) = fake_at(input_size, resolution);
-            let theirs = twin.candidates(&src, opts.min_score).unwrap();
+            let theirs = twin.candidates_with_options(&src, &opts).unwrap();
             let full = twin_runs.swap(0, Ordering::Relaxed);
             runs.store(0, Ordering::Relaxed);
             let c = det.redetect(&theirs, &src, &out).unwrap();
@@ -1365,8 +1493,12 @@ mod tests {
             calibration: None,
         };
         let mut det = Detector::new(meta, Box::new(Avatar(0.9)));
-        // A phone screenshot runs at 786x1709: (16, 16, 80, 80) there.
-        let d = det.detect(&page(1206, 2622), &DetectOptions::default()).unwrap();
+        let tiled = DetectOptions {
+            tile_large: true,
+            ..Default::default()
+        };
+        // A phone screenshot runs at 786x1709 when tiling is enabled: (16, 16, 80, 80) there.
+        let d = det.detect(&page(1206, 2622), &tiled).unwrap();
         let near = |d: &[Detection], want: [f32; 4]| {
             assert_eq!(d.len(), 1);
             assert!(
@@ -1377,12 +1509,18 @@ mod tests {
         };
         let (kx, ky) = (1206.0 / 786.0, 2622.0 / 1709.0);
         near(&d, [16.0 * kx, 16.0 * ky, 80.0 * kx, 80.0 * ky]);
-        // A desktop screenshot is not scaled.
+        // A desktop screenshot is not scaled when tiling is enabled.
         near(
-            &det.detect(&page(1920, 1080), &DetectOptions::default()).unwrap(),
+            &det.detect(&page(1920, 1080), &tiled).unwrap(),
             [16.0, 16.0, 80.0, 80.0],
         );
-        let plan = det.plan(5120, 1440);
+        // Default (`tile_large == false`) fits a large image into 1 uncropped pass.
+        let default_cands = det.candidates(&page(1920, 1080), 0.2).unwrap();
+        assert_eq!(default_cands.runs.len(), 1);
+        assert!(default_cands.overview.is_none());
+        assert!(!default_cands.tile_large());
+        assert_eq!(default_cands.input, (1280, 720));
+        let plan = det.plan_for(5120, 1440, true);
         assert_eq!(plan.len(), 12);
         assert!(plan.iter().all(|t| (t.w, t.h) == (1280, 896)));
     }
@@ -1491,7 +1629,7 @@ mod tests {
     fn tiles_own_every_pixel_once() {
         let (det, _) = fake(Some([736, 768]));
         for (w, h) in [(1206, 2622), (2880, 1800), (500, 300), (736, 768)] {
-            let plan = det.plan(w, h);
+            let plan = det.plan_for(w, h, true);
             for (x, y) in [(0, 0), (w - 1, h - 1), (w / 2, h / 3), (w / 3 + 1, h - 2)] {
                 let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
                 let owners = plan
@@ -1507,10 +1645,13 @@ mod tests {
         // DYNAMIC_TILE tiles over a large one.
         let (det, _) = fake(None);
         assert_eq!(
-            det.plan(1000, 700).iter().map(|t| (t.w, t.h)).collect::<Vec<_>>(),
+            det.plan_for(1000, 700, true)
+                .iter()
+                .map(|t| (t.w, t.h))
+                .collect::<Vec<_>>(),
             vec![(1024, 704)]
         );
-        let plan = det.plan(1206, 2622);
+        let plan = det.plan_for(1206, 2622, true);
         assert_eq!(plan.len(), 3);
         assert!(plan.iter().all(|t| (t.w, t.h) == (1216, DYNAMIC_TILE)));
     }
@@ -1631,7 +1772,10 @@ mod tests {
     #[test]
     fn detect_next_chains_across_frames_and_skips_unchanged_tiles() {
         let (mut det, calls) = fake(Some([736, 768]));
-        let opts = DetectOptions::default();
+        let opts = DetectOptions {
+            tile_large: true,
+            ..Default::default()
+        };
         let f1 = RgbImage::from_pixel(736, 1500, Rgb([10, 10, 10]));
         let (_, c1) = det.detect_next(None, &f1, &opts).unwrap();
         let first_calls = calls.load(Ordering::Relaxed);
@@ -1683,14 +1827,58 @@ mod tests {
         let screenshot_opts = DetectOptions {
             min_score: 0.2,
             camera_photo: false,
+            tile_large: true,
             ..Default::default()
         };
         let (_, next_screen) = det
             .detect_next(Some((&img, &next_photo)), &edited, &screenshot_opts)
             .unwrap();
         assert!(!next_screen.camera_photo());
+        assert!(next_screen.tile_large());
         assert_eq!(next_screen.input, (2268, 4032));
         assert!(next_screen.overview.is_some());
+
+        // Toggling `tile_large` back to false invalidates tiled candidates and runs 1 uncropped pass.
+        let single_opts = DetectOptions {
+            min_score: 0.2,
+            camera_photo: false,
+            tile_large: false,
+            ..Default::default()
+        };
+        let (_, next_single) = det
+            .detect_next(Some((&edited, &next_screen)), &edited, &single_opts)
+            .unwrap();
+        assert!(!next_single.tile_large());
+        assert_eq!(next_single.runs.len(), 1);
+        assert!(next_single.overview.is_none());
+    }
+
+    #[test]
+    fn large_image_advice_only_prompts_on_genuinely_oversized_images() {
+        let gpu_meta = ModelMeta {
+            classes: vec!["avatar".into()],
+            strides: vec![32],
+            input_size: None,
+            shapes: vec![[896, 1792], [896, 1280], [1280, 896], [1280, 1280]],
+            resolution: Resolution::Pt2,
+            obb: false,
+            calibration: None,
+        };
+        let det = Detector::new(gpu_meta, Box::new(Avatar(0.9)));
+        // Standard iPhone 16 Pro screenshot fits inside 896x1792 with zero shrink -> no prompt.
+        assert_eq!(det.large_image_advice(1206, 2622, false), None);
+        // Normal 12MP camera photo scales cleanly to 1280x960 -> no prompt.
+        assert_eq!(det.large_image_advice(4032, 3024, true), None);
+        // Ultra-long scrolling screenshot -> prompt with multi-tile count & fitted size.
+        let long_adv = det
+            .large_image_advice(1206, 6000, false)
+            .expect("long screenshot advice");
+        assert!(long_adv.tile_count >= 3);
+        assert_eq!(long_adv.fitted_height, 1792);
+        // 4K desktop screenshot -> prompt.
+        let desk_adv = det.large_image_advice(3840, 2160, false).expect("4K desktop advice");
+        assert!(desk_adv.tile_count >= 6);
+        assert_eq!((desk_adv.fitted_width, desk_adv.fitted_height), (1280, 720));
     }
 
     #[test]
@@ -1709,11 +1897,14 @@ mod tests {
         assert_eq!(overview_size(Resolution::Native, 3111, 2227, 1280, 1280), None);
         assert_eq!(overview_size(Resolution::Pt2, 3111, 2227, 0, 1280), None);
 
-        // 2000x1600 Pt2 input tiles into 2x2 (1280x896) fine tiles + 1 overview run = 5 runs.
+        // 2000x1600 Pt2 input tiles into 2x2 (1280x896) fine tiles + 1 overview run = 5 runs when tile_large=true.
         let (mut det, runs) = fake_at(None, Resolution::Pt2);
-        let opts = DetectOptions::default();
+        let opts = DetectOptions {
+            tile_large: true,
+            ..Default::default()
+        };
         let src = page(2000, 1600);
-        let prev = det.candidates(&src, opts.min_score).unwrap();
+        let prev = det.candidates_with_options(&src, &opts).unwrap();
         assert_eq!(prev.runs.len(), 4);
         assert!(prev.overview.is_some());
         let full_runs = runs.swap(0, Ordering::Relaxed);
@@ -1748,7 +1939,7 @@ mod tests {
         let (det_with_faces_base, face_backend_runs) = fake_at(None, Resolution::Pt2);
         let mut det_with_faces =
             det_with_faces_base.with_faces(FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default()))));
-        let f_prev = det_with_faces.candidates(&src, opts.min_score).unwrap();
+        let f_prev = det_with_faces.candidates_with_options(&src, &opts).unwrap();
         let f_want = det_with_faces.detect(&edited, &opts).unwrap();
         face_backend_runs.store(0, Ordering::Relaxed);
         let f_redet = det_with_faces.redetect(&f_prev, &src, &edited).unwrap();
