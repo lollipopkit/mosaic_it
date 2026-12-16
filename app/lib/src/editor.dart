@@ -192,6 +192,7 @@ class _BoxEditorState extends State<BoxEditor> {
   /// Screen pixels a drag on the active box must travel before moving starts,
   /// preventing finger jitter during a long-press from editing the active box.
   static const _moveSlop = 4.0;
+
   /// Angles within ~3 deg of horizontal snap cleanly to 0 when rotating.
   static const _snapRad = 0.052;
   static const _minScale = 0.05, _maxScale = 16.0;
@@ -439,7 +440,9 @@ class _BoxEditorState extends State<BoxEditor> {
     final p = e.localPosition;
     // Ignore tiny finger jitter before starting a move so a long-press on the
     // active box never edits it or drops its silhouette mask.
-    if (!_recorded && g is _Move && (p - g.start).distance < _moveSlop / _zoom) {
+    if (!_recorded &&
+        g is _Move &&
+        (p - g.start).distance < _moveSlop / _zoom) {
       return;
     }
     // Only a real change goes into the history; a tap does not.
@@ -515,7 +518,8 @@ class _BoxEditorState extends State<BoxEditor> {
             // the fixed opposite corner never drifts when clamped.
             final signedU = su * du;
             final signedV = sv * dv;
-            final center = anchor +
+            final center =
+                anchor +
                 Offset(
                   (signedU * cos - signedV * sin) * 0.5,
                   (signedU * sin + signedV * cos) * 0.5,
@@ -819,7 +823,10 @@ class _BoxPainter extends CustomPainter {
         _withRotation(canvas, b, () {
           if (b.selected) {
             canvas.drawRRect(
-              RRect.fromRectAndRadius(b.rect.inflate(px), Radius.circular(3 * px)),
+              RRect.fromRectAndRadius(
+                b.rect.inflate(px),
+                Radius.circular(3 * px),
+              ),
               Paint()
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 1.5 * px

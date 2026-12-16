@@ -304,7 +304,10 @@ impl RegionGeom {
         } else {
             self.sin.atan2(self.cos)
         };
-        Some(Obb::new([wcx - sw * 0.5, wcy - sh * 0.5, wcx + sw * 0.5, wcy + sh * 0.5], angle))
+        Some(Obb::new(
+            [wcx - sw * 0.5, wcy - sh * 0.5, wcx + sw * 0.5, wcy + sh * 0.5],
+            angle,
+        ))
     }
 
     /// Approximate padded `(width, height)` in the region's own frame.
@@ -312,7 +315,10 @@ impl RegionGeom {
         if self.axis_aligned {
             (self.aabb[2] - self.aabb[0], self.aabb[3] - self.aabb[1])
         } else {
-            ((2.0 * self.hw).ceil().max(0.0) as u32, (2.0 * self.hh).ceil().max(0.0) as u32)
+            (
+                (2.0 * self.hw).ceil().max(0.0) as u32,
+                (2.0 * self.hh).ceil().max(0.0) as u32,
+            )
         }
     }
 }
@@ -608,10 +614,7 @@ const SIGMAS: f64 = 4.0;
 /// Independent units a style draws in `g`: blocks for mosaics, pixels else.
 fn units(style: RedactStyle, g: &RegionGeom) -> f64 {
     let (w, h) = g.local_dims();
-    let cov = g
-        .mask
-        .as_ref()
-        .map_or(1.0, |m| m.coverage_ratio().max(0.05) as f64);
+    let cov = g.mask.as_ref().map_or(1.0, |m| m.coverage_ratio().max(0.05) as f64);
     let raw = match style {
         RedactStyle::Blocks { size } | RedactStyle::Tinted { size, .. } => {
             let s = block(size, g);
@@ -764,7 +767,7 @@ pub fn export_check_masked_with_options(
         _ => det.candidates_for(out, opts.min_score, opts.camera_photo)?,
     };
     let surviving = det
-        .detections(&cands, opts)?
+        .detections_for(out, &cands, opts)?
         .into_iter()
         .filter(|d| {
             det.selection(d) == Selection::Selected
@@ -858,10 +861,18 @@ mod tests {
         let g = RegionGeom::from_obb(&obb, 2.0, 128, 128);
         let outside = |x: u32, y: u32| Rgb([(x * 2) as u8, (y * 2) as u8, 180]);
         let a = RgbImage::from_fn(128, 128, |x, y| {
-            if g.contains_px(x, y) { Rgb([0, 0, 0]) } else { outside(x, y) }
+            if g.contains_px(x, y) {
+                Rgb([0, 0, 0])
+            } else {
+                outside(x, y)
+            }
         });
         let b = RgbImage::from_fn(128, 128, |x, y| {
-            if g.contains_px(x, y) { Rgb([250, 10, 80]) } else { outside(x, y) }
+            if g.contains_px(x, y) {
+                Rgb([250, 10, 80])
+            } else {
+                outside(x, y)
+            }
         });
         for style in [
             RedactStyle::Solid(Rgb([10, 20, 30])),
@@ -960,9 +971,7 @@ mod tests {
             .map(|&r| RegionGeom::from_obb(&Obb::from_xyxy(r.map(|v| v as f32)), 0.0, w, h))
             .collect();
         let rings: Vec<Vec<Rgb<u8>>> = match style {
-            RedactStyle::Surround | RedactStyle::Tinted { .. } => {
-                geoms.iter().map(|g| ring(img, g, &geoms)).collect()
-            }
+            RedactStyle::Surround | RedactStyle::Tinted { .. } => geoms.iter().map(|g| ring(img, g, &geoms)).collect(),
             _ => vec![Vec::new(); rects.len()],
         };
         for (&r, ring) in rects.iter().zip(&rings) {
@@ -1083,7 +1092,12 @@ mod tests {
             let p = redaction_patches(&src, &with, -3.0, style);
             assert!(p[0].rgba.is_empty() && p[2].rgba.is_empty(), "{style:?}");
             assert_eq!(p[1].rgba, redaction_patches(&src, &[valid], -3.0, style)[0].rgba);
-            assert!(!correlated(&src, &a, &RegionGeom::from_obb(&with[0], -3.0, 64, 64), style));
+            assert!(!correlated(
+                &src,
+                &a,
+                &RegionGeom::from_obb(&with[0], -3.0, 64, 64),
+                style
+            ));
         }
     }
 
@@ -1216,7 +1230,15 @@ mod tests {
             bbox: sil_bbox,
             angle: 0.0,
         };
-        assert!(is_covered_by_redactions(&self_person, &[], true, &geoms, &silhouette_obbs, 200, 200));
+        assert!(is_covered_by_redactions(
+            &self_person,
+            &[],
+            true,
+            &geoms,
+            &silhouette_obbs,
+            200,
+            200
+        ));
 
         // 2) Exposed `face` in the unmasked top-left corner of the box -> NOT covered (must fail check).
         let corner_face = Detection {
@@ -1226,7 +1248,15 @@ mod tests {
             bbox: [22.0, 12.0, 44.0, 38.0],
             angle: 0.0,
         };
-        assert!(!is_covered_by_redactions(&corner_face, &[], true, &geoms, &silhouette_obbs, 200, 200));
+        assert!(!is_covered_by_redactions(
+            &corner_face,
+            &[],
+            true,
+            &geoms,
+            &silhouette_obbs,
+            200,
+            200
+        ));
 
         // 3) Exposed `face` overlapping the silhouette box shape -> still NOT covered if unmasked area > 10%
         //    (only `person` gets the silhouette-IoU exception).
@@ -1237,7 +1267,15 @@ mod tests {
             bbox: [20.0, 10.0, 120.0, 190.0],
             angle: 0.0,
         };
-        assert!(!is_covered_by_redactions(&wide_face, &[], true, &geoms, &silhouette_obbs, 200, 200));
+        assert!(!is_covered_by_redactions(
+            &wide_face,
+            &[],
+            true,
+            &geoms,
+            &silhouette_obbs,
+            200,
+            200
+        ));
 
         // 4) Second `person` peeking out of the unmasked right side -> NOT covered (low silhouette IoU).
         let second_person = Detection {
@@ -1247,6 +1285,14 @@ mod tests {
             bbox: [95.0, 20.0, 160.0, 175.0],
             angle: 0.0,
         };
-        assert!(!is_covered_by_redactions(&second_person, &[], true, &geoms, &silhouette_obbs, 200, 200));
+        assert!(!is_covered_by_redactions(
+            &second_person,
+            &[],
+            true,
+            &geoms,
+            &silhouette_obbs,
+            200,
+            200
+        ));
     }
 }

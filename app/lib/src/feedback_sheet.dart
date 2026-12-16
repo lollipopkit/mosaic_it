@@ -854,7 +854,8 @@ class _FeedbackOverlayPainter extends CustomPainter {
           canvas
             ..drawRect(
               b.rect,
-              Paint()..color = _FeedbackColors.fpConfirmed.withValues(alpha: .16),
+              Paint()
+                ..color = _FeedbackColors.fpConfirmed.withValues(alpha: .16),
             )
             ..drawRect(
               b.rect,
@@ -874,7 +875,13 @@ class _FeedbackOverlayPainter extends CustomPainter {
       } else {
         withRotation(
           b,
-          () => drawDashedRect(canvas, b.rect, _FeedbackColors.preference, px, 1.5),
+          () => drawDashedRect(
+            canvas,
+            b.rect,
+            _FeedbackColors.preference,
+            px,
+            1.5,
+          ),
         );
         _drawPill(
           canvas,

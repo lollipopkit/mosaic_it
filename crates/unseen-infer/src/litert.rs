@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 
 use libloading::Library;
 use ndarray::{Array4, ArrayD, ArrayView4, IxDyn};
-use unseen_core::{Backend, Error, FaceDetector, RawOutput, Result};
+use unseen_core::{Backend, Error, FaceDetector, PersonDetector, RawOutput, Result, RoiRefiner};
 
 type Status = c_int;
 type Handle = *mut c_void;
@@ -701,4 +701,29 @@ pub fn person_segmenter(opts: &LiteRtOptions) -> Result<unseen_core::PersonSegme
         LiteRtModel::Static(SELFIE_SEG),
         &opts,
     )?)))
+}
+
+/// Loads an independent lightweight `person` detector `.tflite` model (fixed 640x640).
+pub fn person_detector(model: &Path, opts: &LiteRtOptions) -> Result<PersonDetector> {
+    let opts = LiteRtOptions {
+        library: opts.library.clone(),
+        cpu_only: opts.cpu_only,
+        cache_dir: opts.cache_dir.as_ref().map(|d| d.join("person")),
+        resize: false,
+    };
+    Ok(PersonDetector::new(Box::new(LiteRtBackend::load(model, &opts)?)))
+}
+
+/// Loads a Stage-2 fixed-slot ROI semantic refiner `.tflite` model (`[16, 4, 128, 256]`).
+pub fn roi_refiner(model: &Path, num_classes: usize, opts: &LiteRtOptions) -> Result<RoiRefiner> {
+    let opts = LiteRtOptions {
+        library: opts.library.clone(),
+        cpu_only: opts.cpu_only,
+        cache_dir: opts.cache_dir.as_ref().map(|d| d.join("refiner")),
+        resize: false,
+    };
+    Ok(RoiRefiner::new(
+        Box::new(LiteRtBackend::load(model, &opts)?),
+        num_classes,
+    ))
 }

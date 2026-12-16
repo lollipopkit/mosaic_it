@@ -14,7 +14,11 @@ use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
 #[derive(Parser)]
-#[command(name = "mosaic_it", version, about = "Detect and redact private information in images")]
+#[command(
+    name = "mosaic_it",
+    version,
+    about = "Detect and redact private information in images"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -567,16 +571,8 @@ fn main() -> Result<()> {
             let style = redact_style(style, color);
             let mut img = src.clone();
             redact_masked(&mut img, &items, pad, style);
-            let check = export_check_masked_with_options(
-                &mut det,
-                &src,
-                &img,
-                Some(&cands),
-                &items,
-                pad,
-                style,
-                &opts,
-            )?;
+            let check =
+                export_check_masked_with_options(&mut det, &src, &img, Some(&cands), &items, pad, style, &opts)?;
             if !check.passed() {
                 eprintln!("{}", serde_json::to_string_pretty(&check)?);
                 anyhow::ensure!(force, "self-check failed; rerun with --force to write anyway");
@@ -720,8 +716,7 @@ fn main() -> Result<()> {
             let mut ms: Vec<f64> = (0..runs.max(1))
                 .map(|_| {
                     let t = std::time::Instant::now();
-                    det.detect(&img, &bench_opts)
-                        .map(|_| t.elapsed().as_secs_f64() * 1e3)
+                    det.detect(&img, &bench_opts).map(|_| t.elapsed().as_secs_f64() * 1e3)
                 })
                 .collect::<unseen_core::Result<_>>()?;
             ms.sort_by(f64::total_cmp);

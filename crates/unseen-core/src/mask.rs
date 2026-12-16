@@ -311,9 +311,7 @@ fn sample_rgb(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
     let w10 = fx * (1.0 - fy);
     let w01 = (1.0 - fx) * fy;
     let w11 = fx * fy;
-    [0, 1, 2].map(|c| {
-        (p00[c] as f32 * w00 + p10[c] as f32 * w10 + p01[c] as f32 * w01 + p11[c] as f32 * w11) / 255.0
-    })
+    [0, 1, 2].map(|c| (p00[c] as f32 * w00 + p10[c] as f32 * w10 + p01[c] as f32 * w01 + p11[c] as f32 * w11) / 255.0)
 }
 
 /// Bilinear sample from a `[H, W]` probability map.

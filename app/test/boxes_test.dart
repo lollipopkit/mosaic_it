@@ -51,7 +51,11 @@ void main() {
 
   test('rotated EditBox hit-test, corners, bounds and undo/redo', () {
     final b = EditBox(
-      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 20),
+      rect: Rect.fromCenter(
+        center: const Offset(100, 100),
+        width: 100,
+        height: 20,
+      ),
       angle: math.pi / 4, // 45 deg
       className: 'barcode',
       selected: true,
@@ -80,14 +84,22 @@ void main() {
 
     // Exact rotated IoU distinguishes crossed elongated bars from identical ones.
     final barA = EditBox(
-      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 16),
+      rect: Rect.fromCenter(
+        center: const Offset(100, 100),
+        width: 100,
+        height: 16,
+      ),
       angle: 0.5,
       className: 'barcode',
       selected: true,
       source: BoxSource.detector,
     );
     final barB = EditBox(
-      rect: Rect.fromCenter(center: const Offset(100, 100), width: 100, height: 16),
+      rect: Rect.fromCenter(
+        center: const Offset(100, 100),
+        width: 100,
+        height: 16,
+      ),
       angle: -0.5,
       className: 'barcode',
       selected: false,

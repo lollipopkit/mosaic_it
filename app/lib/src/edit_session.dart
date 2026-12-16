@@ -153,7 +153,16 @@ class _Snapshot {
   _Snapshot.of(this.shot)
     : _boxes = [
         for (final b in shot.boxes)
-          (b, b.rect, b.angle, b.className, b.selected, b.group, b.mask, b.useMask),
+          (
+            b,
+            b.rect,
+            b.angle,
+            b.className,
+            b.selected,
+            b.group,
+            b.mask,
+            b.useMask,
+          ),
       ];
 
   final Shot shot;

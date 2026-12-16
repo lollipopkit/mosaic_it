@@ -12,7 +12,7 @@ use ort::{
 };
 #[cfg(feature = "coreml")]
 use unseen_core::blake3_file;
-use unseen_core::{Backend, Error, FaceDetector, RawOutput, Result};
+use unseen_core::{Backend, Error, FaceDetector, PersonDetector, RawOutput, Result, RoiRefiner};
 
 /// ONNX Runtime backend. Tries the hardware execution providers compiled in,
 /// in order, and falls back to CPU.
@@ -92,6 +92,26 @@ pub fn person_segmenter() -> Result<unseen_core::PersonSegmenter> {
         "cpu".into(),
         Vec::new(),
     ))))
+}
+
+/// Loads an independent lightweight `person` detector ONNX model (fixed 640x640).
+/// Isolates its CoreML compile cache under `<cache_dir>/person` so it never
+/// evicts the main detector's cache, and disables `per_shape`.
+pub fn person_detector(model: &Path, mut opts: OrtOptions) -> Result<PersonDetector> {
+    opts.per_shape = false;
+    opts.cache_dir = opts.cache_dir.map(|d| d.join("person"));
+    Ok(PersonDetector::new(Box::new(OrtBackend::load_with(model, opts)?)))
+}
+
+/// Loads a Stage-2 fixed-slot ROI semantic refiner ONNX model (`[16, 4, 128, 256]`).
+/// Isolates its CoreML compile cache under `<cache_dir>/refiner` and disables `per_shape`.
+pub fn roi_refiner(model: &Path, num_classes: usize, mut opts: OrtOptions) -> Result<RoiRefiner> {
+    opts.per_shape = false;
+    opts.cache_dir = opts.cache_dir.map(|d| d.join("refiner"));
+    Ok(RoiRefiner::new(
+        Box::new(OrtBackend::load_with(model, opts)?),
+        num_classes,
+    ))
 }
 
 fn input_name(session: &Session) -> String {

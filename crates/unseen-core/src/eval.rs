@@ -369,7 +369,8 @@ mod tests {
     fn perfect_detections() {
         let mut e = Evaluator::new(vec!["a".into(), "b".into()], EvalOptions::default());
         let g = gt(vec![0, 1], vec![[0.0, 0.0, 10.0, 10.0], [20.0, 0.0, 40.0, 10.0]]);
-        e.add(&g, &[det(0, 0.9, g.boxes[0].bbox), det(1, 0.8, g.boxes[1].bbox)]).unwrap();
+        e.add(&g, &[det(0, 0.9, g.boxes[0].bbox), det(1, 0.8, g.boxes[1].bbox)])
+            .unwrap();
         let r = e.finish();
         assert_eq!(r.map50, 1.0);
         assert_eq!(r.cover_recall, 1.0);

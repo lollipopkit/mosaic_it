@@ -168,7 +168,9 @@ class EditBox {
   /// Whether image point [p] lies inside this (possibly rotated) box,
   /// optionally inflated by [pad] pixels on each side.
   bool containsPoint(Offset p, {double pad = 0}) {
-    if (!isRotated) return pad == 0 ? rect.contains(p) : rect.inflate(pad).contains(p);
+    if (!isRotated) {
+      return pad == 0 ? rect.contains(p) : rect.inflate(pad).contains(p);
+    }
     final l = toLocal(p);
     return l.dx.abs() <= rect.width * 0.5 + pad &&
         l.dy.abs() <= rect.height * 0.5 + pad;
@@ -233,12 +235,22 @@ List<Offset> _clipHalfplane(List<Offset> poly, Offset a, Offset b) {
     if (currD >= 0) {
       if (prevD < 0) {
         final t = prevD / (prevD - currD);
-        out.add(Offset(prev.dx + t * (curr.dx - prev.dx), prev.dy + t * (curr.dy - prev.dy)));
+        out.add(
+          Offset(
+            prev.dx + t * (curr.dx - prev.dx),
+            prev.dy + t * (curr.dy - prev.dy),
+          ),
+        );
       }
       out.add(curr);
     } else if (prevD >= 0) {
       final t = prevD / (prevD - currD);
-      out.add(Offset(prev.dx + t * (curr.dx - prev.dx), prev.dy + t * (curr.dy - prev.dy)));
+      out.add(
+        Offset(
+          prev.dx + t * (curr.dx - prev.dx),
+          prev.dy + t * (curr.dy - prev.dy),
+        ),
+      );
     }
     prev = curr;
     prevD = currD;

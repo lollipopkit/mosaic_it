@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::model::resize;
 use crate::{
-    Backend, Error, FACE, FaceDetector, ModelMeta, Obb, RawOutput, Resolution, Result, scale_for, scale_for_photo,
-    scaled_size, shape_for, tensor,
+    Backend, Error, FACE, FaceDetector, ModelMeta, Obb, PERSON, PersonDetector, RawOutput, Resolution, Result,
+    RoiRefiner, scale_for, scale_for_photo, scaled_size, shape_for, tensor,
 };
 
 /// Horizontal overlap between neighbouring tiles, in pixels.
@@ -131,6 +131,8 @@ pub struct Candidates {
     overview: Option<Vec<(usize, f32, Obb)>>,
     /// (score, xyxy in original pixels) from the face detector, if any.
     faces: Vec<(f32, [f32; 4])>,
+    /// (score, xyxy in original pixels) from the dedicated person detector, if any.
+    persons: Vec<(f32, [f32; 4])>,
 }
 
 impl Candidates {
@@ -217,12 +219,14 @@ pub enum Selection {
     Hidden,
 }
 
-/// Model metadata plus a backend, and optionally a face detector: image in,
-/// detections out.
+/// Model metadata plus a backend, and optionally a face detector, dedicated
+/// person detector, and Stage-2 ROI semantic refiner: image in, detections out.
 pub struct Detector {
     pub meta: ModelMeta,
     backend: Box<dyn Backend>,
     faces: Option<FaceDetector>,
+    persons: Option<PersonDetector>,
+    refiner: Option<RoiRefiner>,
     /// Classes not pre-selected: see [`Selection::Suggested`].
     off: HashSet<String>,
     threshold: Threshold,
@@ -230,16 +234,19 @@ pub struct Detector {
     id: u64,
 }
 
+static NEXT_DETECTOR_ID: AtomicU64 = AtomicU64::new(0);
+
 impl Detector {
     pub fn new(meta: ModelMeta, backend: Box<dyn Backend>) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         Self {
             meta,
             backend,
             faces: None,
+            persons: None,
+            refiner: None,
             off: HashSet::new(),
             threshold: Threshold::default(),
-            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            id: NEXT_DETECTOR_ID.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -247,7 +254,44 @@ impl Detector {
     /// Evaluation and calibration against the model's classes run without.
     pub fn with_faces(mut self, faces: FaceDetector) -> Self {
         self.faces = Some(faces);
+        self.id = NEXT_DETECTOR_ID.fetch_add(1, Ordering::Relaxed);
         self
+    }
+
+    /// Attaches an independent lightweight [`PERSON`] detector that runs
+    /// concurrently with the main detector and face detector.
+    pub fn with_persons(mut self, persons: PersonDetector) -> Self {
+        self.persons = Some(persons);
+        self.id = NEXT_DETECTOR_ID.fetch_add(1, Ordering::Relaxed);
+        self
+    }
+
+    /// Attaches a Stage-2 fixed-slot [`RoiRefiner`] for gray-zone candidates.
+    pub fn with_refiner(mut self, refiner: RoiRefiner) -> Self {
+        assert_eq!(
+            refiner.num_classes(),
+            self.meta.classes.len(),
+            "refiner num_classes ({}) must match detector classes ({})",
+            refiner.num_classes(),
+            self.meta.classes.len()
+        );
+        self.refiner = Some(refiner);
+        self.id = NEXT_DETECTOR_ID.fetch_add(1, Ordering::Relaxed);
+        self
+    }
+
+    fn person_class_id(&self) -> usize {
+        self.meta
+            .classes
+            .iter()
+            .position(|c| c == PERSON)
+            .unwrap_or_else(|| self.meta.classes.len() + usize::from(self.faces.is_some()))
+    }
+
+    fn person_thresholds_active(&self) -> bool {
+        self.persons
+            .as_ref()
+            .is_some_and(|p| p.replace_main_person || !self.meta.classes.iter().any(|c| c == PERSON))
     }
 
     /// Classes whose detections are [`Selection::Suggested`] instead of
@@ -267,17 +311,22 @@ impl Detector {
         if self.faces.is_some() {
             c.push(FACE.into());
         }
+        if self.persons.is_some() && !c.iter().any(|name| name == PERSON) {
+            c.push(PERSON.into());
+        }
         c
     }
 
-    /// Unscaled `select` threshold for every class, including the built-in
-    /// face detector when loaded.
+    /// Unscaled `select` threshold for every class, including built-in face and
+    /// dedicated person detectors when loaded.
     pub fn base_select_thresholds(&self) -> std::collections::HashMap<String, f32> {
+        let use_person_thr = self.person_thresholds_active();
         self.classes()
             .into_iter()
             .map(|c| {
-                let select = match &self.faces {
-                    Some(f) if c == FACE => f.select,
+                let select = match (&self.faces, &self.persons) {
+                    (Some(f), _) if c == FACE => f.select,
+                    (_, Some(p)) if c == PERSON && use_person_thr => p.select,
                     _ => self.meta.thresholds(&c).0,
                 };
                 (c, select)
@@ -287,8 +336,10 @@ impl Detector {
 
     /// (select, review) thresholds of a class.
     pub fn thresholds(&self, class: &str) -> (f32, f32) {
-        let (select, review) = match &self.faces {
-            Some(f) if class == FACE => (f.select, f.review),
+        let use_person_thr = self.person_thresholds_active();
+        let (select, review) = match (&self.faces, &self.persons) {
+            (Some(f), _) if class == FACE => (f.select, f.review),
+            (_, Some(p)) if class == PERSON && use_person_thr => (p.select, p.review),
             _ => self.meta.thresholds(class),
         };
         let scale = |t: f32| (t * self.threshold.scale()).min(MAX_THRESHOLD);
@@ -311,15 +362,62 @@ impl Detector {
     }
 
     pub fn backend_name(&self) -> String {
-        match &self.faces {
-            Some(f) => format!("{}, faces {}", self.backend.name(), f.backend_name()),
-            None => self.backend.name(),
+        let mut s = self.backend.name();
+        if let Some(f) = &self.faces {
+            s.push_str(&format!(", faces {}", f.backend_name()));
         }
+        if let Some(p) = &self.persons {
+            s.push_str(&format!(", persons {}", p.backend_name()));
+        }
+        if let Some(r) = &self.refiner {
+            s.push_str(&format!(", refiner {}", r.backend_name()));
+        }
+        s
+    }
+
+    /// Applies the optional Stage-2 [`RoiRefiner`] to gray-zone detections,
+    /// followed by NMS, overlap suppression (`drop_covered`), and truncation.
+    /// Skips dedicated [`PersonDetector`] classes so specialist outputs stay
+    /// isolated and `replace_main_person` cannot be bypassed by reassignment.
+    pub fn refine(&mut self, img: &RgbImage, mut dets: Vec<Detection>, opts: &DetectOptions) -> Result<Vec<Detection>> {
+        let skip_person = self.persons.is_some().then(|| self.person_class_id());
+        let skip_slice = skip_person.as_slice();
+        if let Some(refiner) = &mut self.refiner {
+            let refined = refiner.refine(img, &mut dets, &self.meta.classes, skip_slice)?;
+            if refined > 0 {
+                dets.retain(|d| d.score >= opts.min_score);
+                dets = self.drop_covered(nms(dets, opts.iou));
+                dets.truncate(opts.max_detections);
+            }
+        }
+        Ok(dets)
+    }
+
+    /// Final detections from `c` on `img`: when a Stage-2 [`RoiRefiner`] is
+    /// attached, refines gray-zone boxes after NMS and *before* `drop_covered`
+    /// so a suppressed Stage-1 false positive never deletes an overlapping true
+    /// positive.
+    pub fn detections_for(&mut self, img: &RgbImage, c: &Candidates, opts: &DetectOptions) -> Result<Vec<Detection>> {
+        if self.refiner.is_none() {
+            return self.detections(c, opts);
+        }
+        let mut dets = self.nms_candidates(c, opts)?;
+        let skip_person = self.persons.is_some().then(|| self.person_class_id());
+        if let Some(refiner) = &mut self.refiner {
+            let refined = refiner.refine(img, &mut dets, &self.meta.classes, skip_person.as_slice())?;
+            if refined > 0 {
+                dets.retain(|d| d.score >= opts.min_score);
+                dets = nms(dets, opts.iou);
+            }
+        }
+        let mut dets = self.drop_covered(dets);
+        dets.truncate(opts.max_detections);
+        Ok(dets)
     }
 
     pub fn detect(&mut self, img: &RgbImage, opts: &DetectOptions) -> Result<Vec<Detection>> {
         let c = self.collect(img, opts.min_score, opts.camera_photo, None)?;
-        self.detections(&c, opts)
+        self.detections_for(img, &c, opts)
     }
 
     /// Candidates scoring at least `min_score` on `img`, before NMS, to pass
@@ -360,6 +458,7 @@ impl Detector {
                 runs: prev.runs.clone(),
                 overview: prev.overview.clone(),
                 faces: prev.faces.clone(),
+                persons: prev.persons.clone(),
             });
         }
         let input = if prev.input != out.dimensions() {
@@ -367,63 +466,72 @@ impl Detector {
         } else {
             Cow::Borrowed(out)
         };
-        let ov_spec = plan
-            .first()
-            .and_then(|t| overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s)));
-        let (runs, overview, faces) = match &mut self.faces {
-            Some(face_det) => {
-                let backend = self.backend.as_mut();
-                let meta = &self.meta;
-                std::thread::scope(|s| {
-                    let fh = s.spawn(|| face_det.detect(out, prev.min_score));
-                    let runs = plan
-                        .iter()
-                        .zip(&prev.runs)
-                        .zip(&dirty)
-                        .map(|((t, old), is_dirty)| {
-                            if *is_dirty {
-                                run_tile(backend, meta, &input, t, prev.min_score)
-                            } else {
-                                Ok(old.clone())
-                            }
-                        })
-                        .collect::<Result<Vec<_>>>();
-                    let overview = match (&runs, ov_spec) {
-                        (Ok(_), Some((tw, th, (ow, oh)))) => {
-                            Some(run_overview(backend, meta, &input, tw, th, ow, oh, prev.min_score))
+        let ov_spec = plan.first().and_then(|t| {
+            overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
+        });
+        let (runs, overview, faces, persons) = if self.faces.is_some() || self.persons.is_some() {
+            let backend = self.backend.as_mut();
+            let meta = &self.meta;
+            let faces_opt = self.faces.as_mut();
+            let persons_opt = self.persons.as_mut();
+            std::thread::scope(|s| {
+                let fh = faces_opt.map(|f| s.spawn(|| f.detect(out, prev.min_score)));
+                let ph = persons_opt.map(|p| s.spawn(|| p.detect(out, prev.min_score)));
+                let runs = plan
+                    .iter()
+                    .zip(&prev.runs)
+                    .zip(&dirty)
+                    .map(|((t, old), is_dirty)| {
+                        if *is_dirty {
+                            run_tile(backend, meta, &input, t, prev.min_score)
+                        } else {
+                            Ok(old.clone())
                         }
-                        _ => None,
-                    };
-                    let faces = fh
-                        .join()
-                        .map_err(|_| Error::Backend("face detector thread panicked".into()))??;
-                    Ok::<_, Error>((runs?, overview.transpose()?, faces))
-                })?
-            }
-            None => {
-                let mut runs = Vec::with_capacity(prev.runs.len());
-                for ((t, old), is_dirty) in plan.iter().zip(&prev.runs).zip(&dirty) {
-                    if *is_dirty {
-                        runs.push(run_tile(self.backend.as_mut(), &self.meta, &input, t, prev.min_score)?);
-                    } else {
-                        runs.push(old.clone());
+                    })
+                    .collect::<Result<Vec<_>>>();
+                let overview = match (&runs, ov_spec) {
+                    (Ok(_), Some((tw, th, (ow, oh)))) => {
+                        Some(run_overview(backend, meta, &input, tw, th, ow, oh, prev.min_score))
                     }
-                }
-                let overview = match ov_spec {
-                    Some((tw, th, (ow, oh))) => Some(run_overview(
-                        self.backend.as_mut(),
-                        &self.meta,
-                        &input,
-                        tw,
-                        th,
-                        ow,
-                        oh,
-                        prev.min_score,
-                    )?),
-                    None => None,
+                    _ => None,
                 };
-                (runs, overview, Vec::new())
+                let faces = match fh {
+                    Some(h) => h
+                        .join()
+                        .map_err(|_| Error::Backend("face detector thread panicked".into()))??,
+                    None => Vec::new(),
+                };
+                let persons = match ph {
+                    Some(h) => h
+                        .join()
+                        .map_err(|_| Error::Backend("person detector thread panicked".into()))??,
+                    None => Vec::new(),
+                };
+                Ok::<_, Error>((runs?, overview.transpose()?, faces, persons))
+            })?
+        } else {
+            let mut runs = Vec::with_capacity(prev.runs.len());
+            for ((t, old), is_dirty) in plan.iter().zip(&prev.runs).zip(&dirty) {
+                if *is_dirty {
+                    runs.push(run_tile(self.backend.as_mut(), &self.meta, &input, t, prev.min_score)?);
+                } else {
+                    runs.push(old.clone());
+                }
             }
+            let overview = match ov_spec {
+                Some((tw, th, (ow, oh))) => Some(run_overview(
+                    self.backend.as_mut(),
+                    &self.meta,
+                    &input,
+                    tw,
+                    th,
+                    ow,
+                    oh,
+                    prev.min_score,
+                )?),
+                None => None,
+            };
+            (runs, overview, Vec::new(), Vec::new())
         };
         Ok(Candidates {
             detector: self.id,
@@ -436,6 +544,7 @@ impl Detector {
             runs,
             overview,
             faces,
+            persons,
         })
     }
 
@@ -455,7 +564,7 @@ impl Detector {
             }
             _ => self.candidates_for(img, opts.min_score, opts.camera_photo)?,
         };
-        let dets = self.detections(&c, opts)?;
+        let dets = self.detections_for(img, &c, opts)?;
         Ok((dets, c))
     }
 
@@ -491,53 +600,62 @@ impl Detector {
     ) -> Result<Candidates> {
         let input = self.input(img, camera_photo);
         let plan = self.plan(input.width(), input.height());
-        let ov_spec = plan
-            .first()
-            .and_then(|t| overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s)));
-        let (runs, overview, faces) = match &mut self.faces {
-            Some(face_det) => {
-                // Main detector (GPU/ANE) and YuNet (CPU) use disjoint
-                // hardware; overlap them to hide face detection latency.
-                let backend = self.backend.as_mut();
-                let meta = &self.meta;
-                std::thread::scope(|s| {
-                    let fh = s.spawn(|| face_det.detect(img, min_score));
-                    let runs = plan
-                        .iter()
-                        .map(|t| run_tile(backend, meta, &input, t, min_score))
-                        .collect::<Result<Vec<_>>>();
-                    let overview = match (&runs, ov_spec) {
-                        (Ok(_), Some((tw, th, (ow, oh)))) => {
-                            Some(run_overview(backend, meta, &input, tw, th, ow, oh, min_score))
-                        }
-                        _ => None,
-                    };
-                    let faces = fh
-                        .join()
-                        .map_err(|_| Error::Backend("face detector thread panicked".into()))??;
-                    Ok::<_, Error>((runs?, overview.transpose()?, faces))
-                })?
-            }
-            None => {
+        let ov_spec = plan.first().and_then(|t| {
+            overview_size(self.meta.resolution, input.width(), input.height(), t.w, t.h).map(|s| (t.w, t.h, s))
+        });
+        let (runs, overview, faces, persons) = if self.faces.is_some() || self.persons.is_some() {
+            // Main detector (GPU/ANE), YuNet (CPU), and lightweight person
+            // detector overlap on separate threads to hide auxiliary latency.
+            let backend = self.backend.as_mut();
+            let meta = &self.meta;
+            let faces_opt = self.faces.as_mut();
+            let persons_opt = self.persons.as_mut();
+            std::thread::scope(|s| {
+                let fh = faces_opt.map(|f| s.spawn(|| f.detect(img, min_score)));
+                let ph = persons_opt.map(|p| s.spawn(|| p.detect(img, min_score)));
                 let runs = plan
                     .iter()
-                    .map(|t| run_tile(self.backend.as_mut(), &self.meta, &input, t, min_score))
-                    .collect::<Result<Vec<_>>>()?;
-                let overview = match ov_spec {
-                    Some((tw, th, (ow, oh))) => Some(run_overview(
-                        self.backend.as_mut(),
-                        &self.meta,
-                        &input,
-                        tw,
-                        th,
-                        ow,
-                        oh,
-                        min_score,
-                    )?),
-                    None => None,
+                    .map(|t| run_tile(backend, meta, &input, t, min_score))
+                    .collect::<Result<Vec<_>>>();
+                let overview = match (&runs, ov_spec) {
+                    (Ok(_), Some((tw, th, (ow, oh)))) => {
+                        Some(run_overview(backend, meta, &input, tw, th, ow, oh, min_score))
+                    }
+                    _ => None,
                 };
-                (runs, overview, Vec::new())
-            }
+                let faces = match fh {
+                    Some(h) => h
+                        .join()
+                        .map_err(|_| Error::Backend("face detector thread panicked".into()))??,
+                    None => Vec::new(),
+                };
+                let persons = match ph {
+                    Some(h) => h
+                        .join()
+                        .map_err(|_| Error::Backend("person detector thread panicked".into()))??,
+                    None => Vec::new(),
+                };
+                Ok::<_, Error>((runs?, overview.transpose()?, faces, persons))
+            })?
+        } else {
+            let runs = plan
+                .iter()
+                .map(|t| run_tile(self.backend.as_mut(), &self.meta, &input, t, min_score))
+                .collect::<Result<Vec<_>>>()?;
+            let overview = match ov_spec {
+                Some((tw, th, (ow, oh))) => Some(run_overview(
+                    self.backend.as_mut(),
+                    &self.meta,
+                    &input,
+                    tw,
+                    th,
+                    ow,
+                    oh,
+                    min_score,
+                )?),
+                None => None,
+            };
+            (runs, overview, Vec::new(), Vec::new())
         };
         let (w, h) = img.dimensions();
         Ok(Candidates {
@@ -551,14 +669,13 @@ impl Detector {
             runs,
             overview,
             faces,
+            persons,
         })
     }
 
-    /// Final detections from `c`, which this detector made with a
-    /// `min_score` at most `opts.min_score`: original-image pixels, then NMS.
-    /// A face inside an avatar keeps its own box, so unselecting the avatar
-    /// leaves the face selected.
-    pub fn detections(&self, c: &Candidates, opts: &DetectOptions) -> Result<Vec<Detection>> {
+    /// Decodes `c` into original-image pixels and runs class-wise NMS (before
+    /// `drop_covered` and truncation).
+    fn nms_candidates(&self, c: &Candidates, opts: &DetectOptions) -> Result<Vec<Detection>> {
         if c.detector != self.id {
             return Err(Error::Meta("candidates from another detector".into()));
         }
@@ -570,12 +687,15 @@ impl Detector {
         }
         let (w, h) = (c.size.0 as f32, c.size.1 as f32);
         let [kx, ky] = c.scale;
+        let suppress_main_person = self.persons.as_ref().is_some_and(|p| p.replace_main_person);
         let cands = c
             .runs
             .iter()
             .flatten()
             .chain(c.overview.iter().flatten())
-            .filter(|&&(_, score, _)| score >= opts.min_score)
+            .filter(|&&(k, score, _)| {
+                score >= opts.min_score && (!suppress_main_person || self.meta.classes[k] != PERSON)
+            })
             .filter_map(|&(k, score, b)| {
                 let scaled = b.scale(kx, ky);
                 let obb = if self.meta.obb {
@@ -608,7 +728,32 @@ impl Detector {
                 ],
                 angle: 0.0,
             });
-        let mut dets = self.drop_covered(nms(cands.into_iter().chain(faces).collect(), opts.iou));
+        let person_id = self.person_class_id();
+        let persons = c
+            .persons
+            .iter()
+            .filter(|p| p.0 >= opts.min_score)
+            .map(|&(score, b)| Detection {
+                class: PERSON.into(),
+                class_id: person_id,
+                score,
+                bbox: [
+                    b[0].clamp(0.0, w),
+                    b[1].clamp(0.0, h),
+                    b[2].clamp(0.0, w),
+                    b[3].clamp(0.0, h),
+                ],
+                angle: 0.0,
+            });
+        Ok(nms(cands.into_iter().chain(faces).chain(persons).collect(), opts.iou))
+    }
+
+    /// Final detections from `c`, which this detector made with a
+    /// `min_score` at most `opts.min_score`: original-image pixels, then NMS.
+    /// A face inside an avatar keeps its own box, so unselecting the avatar
+    /// leaves the face selected.
+    pub fn detections(&self, c: &Candidates, opts: &DetectOptions) -> Result<Vec<Detection>> {
+        let mut dets = self.drop_covered(self.nms_candidates(c, opts)?);
         dets.truncate(opts.max_detections);
         Ok(dets)
     }
@@ -949,7 +1094,14 @@ mod tests {
 
     fn key(d: &[Detection]) -> Vec<(usize, u32, [u32; 4], u32)> {
         d.iter()
-            .map(|d| (d.class_id, d.score.to_bits(), d.bbox.map(f32::to_bits), d.angle.to_bits()))
+            .map(|d| {
+                (
+                    d.class_id,
+                    d.score.to_bits(),
+                    d.bbox.map(f32::to_bits),
+                    d.angle.to_bits(),
+                )
+            })
             .collect()
     }
 
@@ -1303,7 +1455,10 @@ mod tests {
             dup_same,
         ]);
         let bboxes: Vec<[f32; 4]> = got.iter().map(|x| x.bbox).collect();
-        assert_eq!(bboxes, vec![short_hi.bbox, person.bbox, mrz.bbox, badge.bbox, full_lo.bbox]);
+        assert_eq!(
+            bboxes,
+            vec![short_hi.bbox, person.bbox, mrz.bbox, badge.bbox, full_lo.bbox]
+        );
 
         // A low-score Hidden box of an enabled class must NEVER suppress a Suggested box of an off class.
         det.set_off(["organization".into()]);
@@ -1325,7 +1480,11 @@ mod tests {
         let (cx, cy) = rc.center();
         assert!(cx > 0.0 && cx < 200.0 && cy > 0.0 && cy < 100.0);
         assert!(rc.size().0 < 45.0, "expected trimmed width, got {:?}", rc.size());
-        assert!(Obb::from_cxcywha(-50.0, 50.0, 20.0, 20.0, 0.3).clip_to_rect(200.0, 100.0).is_none());
+        assert!(
+            Obb::from_cxcywha(-50.0, 50.0, 20.0, 20.0, 0.3)
+                .clip_to_rect(200.0, 100.0)
+                .is_none()
+        );
     }
 
     #[test]
@@ -1526,7 +1685,9 @@ mod tests {
             camera_photo: false,
             ..Default::default()
         };
-        let (_, next_screen) = det.detect_next(Some((&img, &next_photo)), &edited, &screenshot_opts).unwrap();
+        let (_, next_screen) = det
+            .detect_next(Some((&img, &next_photo)), &edited, &screenshot_opts)
+            .unwrap();
         assert!(!next_screen.camera_photo());
         assert_eq!(next_screen.input, (2268, 4032));
         assert!(next_screen.overview.is_some());
@@ -1534,8 +1695,14 @@ mod tests {
 
     #[test]
     fn overview_pass_runs_on_2d_pt2_grids_filters_tiny_boxes_and_matches_redetect() {
-        assert_eq!(overview_size(Resolution::Pt2, 3111, 2227, 1280, 1280), Some((1280, 916)));
-        assert_eq!(overview_size(Resolution::Pt2, 2268, 4032, 1280, 1280), Some((720, 1280)));
+        assert_eq!(
+            overview_size(Resolution::Pt2, 3111, 2227, 1280, 1280),
+            Some((1280, 916))
+        );
+        assert_eq!(
+            overview_size(Resolution::Pt2, 2268, 4032, 1280, 1280),
+            Some((720, 1280))
+        );
         assert_eq!(overview_size(Resolution::Pt2, 786, 1709, 896, 1280), None);
         assert_eq!(overview_size(Resolution::Pt2, 1280, 864, 1280, 896), None);
         assert_eq!(overview_size(Resolution::Pt2, 1440, 5000, 1280, 1280), None);
@@ -1579,8 +1746,8 @@ mod tests {
 
         // Overview with `faces.is_some()` runs face detection in parallel and matches full run.
         let (det_with_faces_base, face_backend_runs) = fake_at(None, Resolution::Pt2);
-        let mut det_with_faces = det_with_faces_base
-            .with_faces(FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default()))));
+        let mut det_with_faces =
+            det_with_faces_base.with_faces(FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default()))));
         let f_prev = det_with_faces.candidates(&src, opts.min_score).unwrap();
         let f_want = det_with_faces.detect(&edited, &opts).unwrap();
         face_backend_runs.store(0, Ordering::Relaxed);
@@ -1657,5 +1824,96 @@ mod tests {
         let (cx, cy) = big.obb().center();
         assert!((cx - 600.0).abs() < 1e-1 && (cy - 600.0).abs() < 1e-1, "{cx},{cy}");
         assert!((big.angle - 0.30).abs() < 1e-3, "angle={}", big.angle);
+    }
+
+    #[test]
+    fn concurrent_person_decoupling_and_stage2_refiner_integration() {
+        use crate::person::tests::FakePerson;
+        use crate::{PersonOutputFormat, REFINER_K};
+        use ndarray::Array2;
+
+        // Main detector emits one gray-zone `address` (0.40) and one weak `person` (0.35).
+        struct MainStub;
+        impl Backend for MainStub {
+            fn name(&self) -> String {
+                "main-stub".into()
+            }
+            fn run(&mut self, input: ArrayView4<'_, f32>) -> Result<RawOutput> {
+                let (_, _, h, w) = input.dim();
+                let (oh, ow) = (h / 32, w / 32);
+                let mut scores = Array4::<f32>::zeros((1, 2, oh, ow));
+                let mut boxes = Array4::<f32>::zeros((1, 4, oh, ow));
+                let d = 1.0f32.exp_m1().ln();
+                scores[[0, 0, 2, 2]] = 0.40; // address (gray zone)
+                scores[[0, 1, 4, 4]] = 0.35; // main-model person (should be replaced)
+                for (r, c) in [(2, 2), (4, 4)] {
+                    for i in 0..4 {
+                        boxes[[0, i, r, c]] = d;
+                    }
+                }
+                Ok(RawOutput {
+                    outputs: vec![scores.into_dyn(), boxes.into_dyn()],
+                })
+            }
+        }
+
+        // Stage-2 refiner suppresses the gray-zone `address` candidate as background.
+        struct SuppressRefiner;
+        impl Backend for SuppressRefiner {
+            fn name(&self) -> String {
+                "suppress-refiner".into()
+            }
+            fn run(&mut self, _input: ArrayView4<'_, f32>) -> Result<RawOutput> {
+                let mut p = Array2::<f32>::zeros((REFINER_K, 3));
+                p[[0, 0]] = 0.04;
+                p[[0, 2]] = 0.94; // background
+                Ok(RawOutput {
+                    outputs: vec![p.into_dyn()],
+                })
+            }
+        }
+
+        let meta = ModelMeta {
+            classes: vec!["address".into(), "person".into()],
+            strides: vec![32],
+            input_size: None,
+            shapes: vec![],
+            resolution: Resolution::Native,
+            obb: false,
+            calibration: None,
+        };
+        let person_calls = Arc::default();
+        let mut det = Detector::new(meta, Box::new(MainStub))
+            .with_faces(FaceDetector::new(Box::new(crate::face::tests::Fake(Arc::default()))))
+            .with_persons(PersonDetector::new(Box::new(FakePerson {
+                format: PersonOutputFormat::TransposedBoxes,
+                calls: Arc::clone(&person_calls),
+            })))
+            .with_refiner(RoiRefiner::new(Box::new(SuppressRefiner), 2));
+
+        assert!(det.backend_name().contains("faces fake"));
+        assert!(det.backend_name().contains("persons fake-person"));
+        assert!(det.backend_name().contains("refiner suppress-refiner"));
+        assert_eq!(det.classes(), vec!["address", "person", "face"]);
+
+        let img = RgbImage::new(640, 640);
+        let opts = DetectOptions {
+            min_score: 0.10,
+            ..Default::default()
+        };
+        let out = det.detect(&img, &opts).unwrap();
+        assert_eq!(person_calls.lock().unwrap().len(), 1);
+        // Gray-zone address suppressed below min_score (1.0 - 0.94 = 0.06 < 0.10).
+        assert!(
+            out.iter().all(|d| d.class != "address"),
+            "address should be suppressed: {out:?}"
+        );
+        // Dedicated person detector owns `person` (score 0.88, replacing main 0.35), keeping class_id = 1.
+        let persons: Vec<_> = out.iter().filter(|d| d.class == "person").collect();
+        assert_eq!(persons.len(), 1);
+        assert_eq!(persons[0].class_id, 1);
+        assert!((persons[0].score - 0.88).abs() < 1e-6);
+        // Face detector ran concurrently alongside both.
+        assert!(out.iter().any(|d| d.class == "face"));
     }
 }

@@ -489,16 +489,8 @@ impl Session {
             camera_photo: is_camera_photo(Path::new(&image_path)),
             ..Default::default()
         };
-        let check = export_check_masked_with_options(
-            &mut self.lock(),
-            &src,
-            &out,
-            prev.as_ref(),
-            &items,
-            PAD,
-            style,
-            &opts,
-        )?;
+        let check =
+            export_check_masked_with_options(&mut self.lock(), &src, &out, prev.as_ref(), &items, PAD, style, &opts)?;
         let written = check.passed();
         if written {
             write_image(&out, Path::new(&out_path), max_side, jpeg_quality)

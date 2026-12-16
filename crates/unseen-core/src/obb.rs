@@ -70,7 +70,10 @@ impl Obb {
     }
 
     pub fn size(&self) -> (f32, f32) {
-        ((self.bbox[2] - self.bbox[0]).max(0.0), (self.bbox[3] - self.bbox[1]).max(0.0))
+        (
+            (self.bbox[2] - self.bbox[0]).max(0.0),
+            (self.bbox[3] - self.bbox[1]).max(0.0),
+        )
     }
 
     pub fn area(&self) -> f32 {
@@ -192,12 +195,7 @@ impl Obb {
             return Some(Self::from_xyxy([x0, y0, x1, y1]));
         }
         let mut poly: Vec<(f32, f32)> = self.corners().to_vec();
-        for (ax, ay, bx, by) in [
-            (0.0, 0.0, w, 0.0),
-            (w, 0.0, w, h),
-            (w, h, 0.0, h),
-            (0.0, h, 0.0, 0.0),
-        ] {
+        for (ax, ay, bx, by) in [(0.0, 0.0, w, 0.0), (w, 0.0, w, h), (w, h, 0.0, h), (0.0, h, 0.0, 0.0)] {
             poly = clip_halfplane(&poly, ax, ay, bx, by);
             if poly.is_empty() {
                 return None;
@@ -290,7 +288,9 @@ impl Obb {
     /// Linearly interpolate two boxes (centre, size, and shortest-arc angle).
     pub fn lerp(&self, other: &Obb, t: f32) -> Self {
         if self.is_axis_aligned() && other.is_axis_aligned() {
-            return Self::from_xyxy(std::array::from_fn(|i| self.bbox[i] + (other.bbox[i] - self.bbox[i]) * t));
+            return Self::from_xyxy(std::array::from_fn(|i| {
+                self.bbox[i] + (other.bbox[i] - self.bbox[i]) * t
+            }));
         }
         let (cx0, cy0) = self.center();
         let (cx1, cy1) = other.center();
