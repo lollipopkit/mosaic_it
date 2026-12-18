@@ -405,6 +405,16 @@ fn detector(model: &Path, faces: &Faces) -> Result<Detector> {
     if let Some(b) = litert(model, false) {
         return with_faces(Detector::new(meta, b?), faces);
     }
+    #[cfg(target_vendor = "apple")]
+    if unseen_infer::is_coreml_path(model) {
+        let opts = unseen_infer::CoreMlOptions {
+            cache_dir: dirs::cache_dir().map(|d| d.join("mosaic_it")),
+            ..Default::default()
+        };
+        let backend = unseen_infer::CoreMlBackend::for_detector(model, &meta.strides, opts)
+            .with_context(|| format!("loading {}", model.display()))?;
+        return with_faces(Detector::new(meta, Box::new(backend)), faces);
+    }
     let opts = OrtOptions {
         cache_dir: dirs::cache_dir().map(|d| d.join("mosaic_it")),
         per_shape: meta.resolution == Resolution::Pt2,
@@ -726,10 +736,33 @@ fn main() -> Result<()> {
             let (backend, placement): (Box<dyn unseen_core::Backend>, Vec<String>) = match litert(&model, cpu) {
                 Some(b) => (b?, Vec::new()),
                 None => {
-                    let b =
-                        OrtBackend::load_with(&model, opts).with_context(|| format!("loading {}", model.display()))?;
-                    let p = b.placement().to_vec();
-                    (Box::new(b), p)
+                    #[cfg(target_vendor = "apple")]
+                    if unseen_infer::is_coreml_path(&model) {
+                        // No cache: match OrtOptions bench semantics so load_ms includes compilation.
+                        let b = unseen_infer::CoreMlBackend::for_detector(
+                            &model,
+                            &meta.strides,
+                            unseen_infer::CoreMlOptions {
+                                cache_dir: None,
+                                allow_ane: false,
+                                cpu_only: cpu,
+                            },
+                        )
+                        .with_context(|| format!("loading {}", model.display()))?;
+                        (Box::new(b), Vec::new())
+                    } else {
+                        let b = OrtBackend::load_with(&model, opts)
+                            .with_context(|| format!("loading {}", model.display()))?;
+                        let p = b.placement().to_vec();
+                        (Box::new(b), p)
+                    }
+                    #[cfg(not(target_vendor = "apple"))]
+                    {
+                        let b = OrtBackend::load_with(&model, opts)
+                            .with_context(|| format!("loading {}", model.display()))?;
+                        let p = b.placement().to_vec();
+                        (Box::new(b), p)
+                    }
                 }
             };
             let load_ms = t.elapsed().as_secs_f64() * 1e3;

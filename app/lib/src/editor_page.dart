@@ -84,6 +84,7 @@ class _EditorPageState extends State<EditorPage> {
   static const _screenshots = bool.fromEnvironment('SCREENSHOTS');
 
   Session? _model;
+  bool _ownsModel = false;
   ModelInfo? _info;
   late AppSettings _settings;
   bool _hasCustomModel = false;
@@ -161,6 +162,8 @@ class _EditorPageState extends State<EditorPage> {
     _pendingIncoming.clear();
     if (initial.isNotEmpty) {
       _enqueueIncoming(initial);
+    } else if (_incomingQueue.isEmpty && !_opening && !_drainingIncoming) {
+      ModelStore.warmupInBackground(_model);
     }
   }
 
@@ -199,6 +202,10 @@ class _EditorPageState extends State<EditorPage> {
     _lifecycle.dispose();
     _editSession?.removeListener(_changed);
     _editSession?.dispose();
+    final model = _ownsModel ? _model : null;
+    _model = null;
+    _ownsModel = false;
+    unawaited(ModelStore.disposeSession(model));
     super.dispose();
   }
 
@@ -224,13 +231,17 @@ class _EditorPageState extends State<EditorPage> {
       await WidgetsBinding.instance.endOfFrame;
       if (mounted) _toast(_message(e));
     } finally {
-      if (mounted) setState(() => _busy = null);
+      if (mounted) {
+        setState(() => _busy = null);
+        _maybeDrainIncoming();
+      }
     }
   }
 
   String _message(Object e) => switch (e) {
     ModelPickError(sidecarFor: final m?) => _l.pickSidecar(m),
     ModelPickError() => _l.pickOneModel(modelExtensions.join(' / ')),
+    PlatformException(:final message?) when message.isNotEmpty => message,
     _ => '$e',
   };
 
@@ -258,14 +269,30 @@ class _EditorPageState extends State<EditorPage> {
         throw StateError(_l.savedModelFailed('$e'));
       }
     }
-    if (mounted) _setSession(s);
+    if (mounted) {
+      _setSession(s, owned: true);
+    } else {
+      unawaited(ModelStore.disposeSession(s));
+    }
   });
 
-  void _setSession(Session? s) => setState(() {
-    if (s != null) _settings.applyTo(s);
-    _model = s;
-    _info = s?.info();
-  });
+  void _setSession(Session? s, {bool owned = false}) {
+    final prev = _ownsModel ? _model : null;
+    setState(() {
+      if (s != null) _settings.applyTo(s);
+      _model = s;
+      _ownsModel = s != null && owned;
+      _info = s?.info();
+    });
+    if (prev != null && !identical(prev, s)) {
+      unawaited(ModelStore.disposeSession(prev));
+    }
+    if (s != null && _coldDrained && _pendingIncoming.isNotEmpty) {
+      final buffered = List<String>.of(_pendingIncoming);
+      _pendingIncoming.clear();
+      _enqueueIncoming(buffered);
+    }
+  }
 
   Future<bool> _chooseModel() async {
     final files = await openFiles(
@@ -273,7 +300,12 @@ class _EditorPageState extends State<EditorPage> {
         Platform.isIOS
             ? XTypeGroup(
                 label: _l.modelFileType,
-                uniformTypeIdentifiers: const ['public.data'],
+                uniformTypeIdentifiers: const [
+                  'public.data',
+                  'com.apple.package',
+                  'com.apple.coreml.mlpackage',
+                  'public.folder',
+                ],
               )
             : Platform.isAndroid
             ? XTypeGroup(label: _l.modelFileType, mimeTypes: const ['*/*'])
@@ -291,20 +323,37 @@ class _EditorPageState extends State<EditorPage> {
     var ok = false;
     await _run(_l.loadingModel, () async {
       final s = await ModelStore.importAndOpen([for (final x in files) x.path]);
-      if (!mounted) return;
+      if (!mounted) {
+        unawaited(ModelStore.disposeSession(s));
+        return;
+      }
       setState(() => _hasCustomModel = true);
-      _setSession(s);
+      _setSession(s, owned: true);
+      if (_incomingQueue.isEmpty) ModelStore.warmupInBackground(s);
       ok = true;
     });
     return ok;
   }
 
   Future<void> _resetBundledModel() => _run(_l.loadingModel, () async {
+    final prev = _ownsModel ? _model : null;
+    if (_model != null) {
+      setState(() {
+        _model = null;
+        _ownsModel = false;
+        _info = null;
+      });
+      await ModelStore.disposeSession(prev);
+    }
     await ModelStore.clearCustom();
     final s = await ModelStore.load();
-    if (!mounted) return;
+    if (!mounted) {
+      unawaited(ModelStore.disposeSession(s));
+      return;
+    }
     setState(() => _hasCustomModel = false);
-    _setSession(s);
+    _setSession(s, owned: true);
+    if (_incomingQueue.isEmpty) ModelStore.warmupInBackground(s);
   });
 
   Future<bool?> _askLargeImageMode(ImageAdvice advice) =>
@@ -435,7 +484,7 @@ class _EditorPageState extends State<EditorPage> {
         paths = [for (final x in picked) x.path];
       }
     } catch (e) {
-      if (mounted) _toast('$e');
+      if (mounted) _toast(_message(e));
       return;
     } finally {
       if (mounted) {
@@ -460,7 +509,7 @@ class _EditorPageState extends State<EditorPage> {
     try {
       paths = await PlatformBridge.readClipboardImages();
     } catch (e) {
-      if (mounted) _toast('$e');
+      if (mounted) _toast(_message(e));
       return;
     } finally {
       if (mounted) {

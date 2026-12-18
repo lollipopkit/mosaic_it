@@ -2039,6 +2039,7 @@ dependencies = [
 name = "unseen-infer"
 version = "1.0.40"
 dependencies = [
+ "cc",
  "libloading",
  "ndarray",
  "ort",

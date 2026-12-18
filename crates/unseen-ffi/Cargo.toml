@@ -17,10 +17,10 @@ anyhow.workspace = true
 image.workspace = true
 flutter_rust_bridge = "=2.13.0"
 
-# Apple platforms get the CoreML execution provider; it falls back to CPU at
-# runtime when unavailable.
+# Apple platforms run native CoreML (.mlmodelc/.mlpackage) on Metal GPU for the
+# main detector and ONNX Runtime CPU for bundled YuNet / person segmentation.
 [target.'cfg(target_vendor = "apple")'.dependencies]
-unseen-infer = { workspace = true, features = ["coreml"] }
+unseen-infer = { workspace = true, features = ["ort", "coreml-native"] }
 
 # Android runs .tflite models on LiteRT (GPU, else XNNPACK), the detector and
 # YuNet alike, and ships without ONNX Runtime (~14 MB).

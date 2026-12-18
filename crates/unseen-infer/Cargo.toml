@@ -11,6 +11,7 @@ publish.workspace = true
 default = ["ort"]
 ort = ["dep:ort"]
 coreml = ["ort", "ort/coreml"]
+coreml-native = []
 cuda = ["ort", "ort/cuda"]
 directml = ["ort", "ort/directml"]
 xnnpack = ["ort", "ort/xnnpack"]
@@ -22,3 +23,6 @@ unseen-core.workspace = true
 ndarray.workspace = true
 ort = { workspace = true, optional = true }
 libloading = { version = "0.9", optional = true }
+
+[build-dependencies]
+cc = "1"

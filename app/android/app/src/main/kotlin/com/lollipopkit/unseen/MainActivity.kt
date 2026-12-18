@@ -13,7 +13,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
@@ -22,8 +24,11 @@ import android.os.Environment
 import android.os.ext.SdkExtensions
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.radzivon.bartoshyk.avif.coder.Coder
+import com.radzivon.bartoshyk.avif.coder.PreferredColorConfig
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -82,12 +87,25 @@ class MainActivity : FlutterActivity() {
                 return
             }
             ioExecutor.execute {
+                var lastError: String? = null
                 val copied = try {
-                    uris.mapNotNull(::copyUriToIncomingCache)
-                } catch (_: Throwable) {
+                    uris.mapNotNull { uri ->
+                        val (path, err) = copyUriToIncomingCacheWithError(uri)
+                        if (err != null) lastError = err
+                        path
+                    }
+                } catch (e: Throwable) {
+                    lastError = errorSummary(e)
+                    Log.w(TAG, "Failed to copy picked media", e)
                     emptyList()
                 }
-                runOnUiThread { callback.success(copied) }
+                runOnUiThread {
+                    if (copied.isEmpty() && lastError != null) {
+                        callback.error("decode_failed", lastError, null)
+                    } else {
+                        callback.success(copied)
+                    }
+                }
             }
             return
         }
@@ -193,13 +211,30 @@ class MainActivity : FlutterActivity() {
                     }
                     val (uris, clipHasImageMime) = snapshot
                     ioExecutor.execute {
+                        val imageUris = uris.filter { isClipboardImageUri(it, clipHasImageMime) }
+                        if (imageUris.isEmpty()) {
+                            runOnUiThread { result.success(emptyList<String>()) }
+                            return@execute
+                        }
+                        var lastError: String? = null
                         val copied = try {
-                            uris.filter { isClipboardImageUri(it, clipHasImageMime) }
-                                .mapNotNull(::copyUriToIncomingCache)
-                        } catch (_: Throwable) {
+                            imageUris.mapNotNull { uri ->
+                                val (path, err) = copyUriToIncomingCacheWithError(uri)
+                                if (err != null) lastError = err
+                                path
+                            }
+                        } catch (e: Throwable) {
+                            lastError = errorSummary(e)
+                            Log.w(TAG, "Failed to copy clipboard image", e)
                             emptyList()
                         }
-                        runOnUiThread { result.success(copied) }
+                        runOnUiThread {
+                            if (copied.isEmpty() && lastError != null) {
+                                result.error("decode_failed", lastError, null)
+                            } else {
+                                result.success(copied)
+                            }
+                        }
                     }
                 }
                 "saveImage" -> {
@@ -353,16 +388,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun copyUriToIncomingCache(uri: Uri): String? {
+    private fun copyUriToIncomingCache(uri: Uri): String? =
+        copyUriToIncomingCacheWithError(uri).first
+
+    private fun copyUriToIncomingCacheWithError(uri: Uri): Pair<String?, String?> {
         val dir = File(File(cacheDir, "incoming"), launchId).apply { mkdirs() }
         var dst: File? = null
+        var rawTmp: File? = null
         return try {
             val mime = contentResolver.getType(uri)?.lowercase().orEmpty()
             val (displayName, sizeBytes) = queryMeta(uri)
             val ext = guessExtension(displayName, mime)
             val isVideo = mime.startsWith("video/") || ext in VIDEO_EXTS
             if (!isVideo && sizeBytes != null && sizeBytes > MAX_INCOMING_BYTES) {
-                return null
+                return null to "Image exceeds 256 MB limit"
             }
             val stem = sanitizeStem(displayName?.substringBeforeLast('.'))
             val isNativeImage = mime in NATIVE_IMAGE_MIMES ||
@@ -387,29 +426,338 @@ class MainActivity : FlutterActivity() {
                         copyBounded(input, output, limit)
                     }
                 } ?: false
-                if (!ok) {
+                if (!ok || target.length() == 0L) {
                     target.delete()
-                    return null
+                    return null to "Failed to read selected file"
                 }
-                return target.absolutePath
+                return target.absolutePath to null
             }
-            // Prefer a seekable FileDescriptor (Android 10+ HEIF EXIF parser requires seeking),
-            // falling back to InputStream for virtual content providers.
-            val (cameraMake, cameraModel) = runCatching {
-                contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    readCameraExif(ExifInterface(pfd.fileDescriptor))
+
+            // 1. Ask provider for a transcoded JPEG stream first (avoids OS HEVC codec bugs
+            //    on iOS 18+ HDR HEIC when cloud/MediaProvider can serve compatible JPEG).
+            tryCopyProviderTypedImage(uri, dir, stem)?.let { return it to null }
+
+            // 2. Stage raw bytes once to a local file so ExifInterface / ImageDecoder /
+            //    BitmapFactory operate on a seekable local file instead of a remote FUSE FD.
+            val staged = File(dir, uniqueFileName("raw-$stem", ext.ifEmpty { "bin" }))
+            rawTmp = staged
+            val stagedOk = contentResolver.openInputStream(uri)?.use { input ->
+                staged.outputStream().use { output ->
+                    copyBounded(input, output, MAX_INCOMING_BYTES)
                 }
-            }.getOrNull() ?: runCatching {
-                contentResolver.openInputStream(uri)?.use { readCameraExif(ExifInterface(it)) }
-            }.getOrNull() ?: (null to null)
-            val bitmap = decodeBitmap(uri) ?: return null
+            } ?: false
+            if (!stagedOk || staged.length() == 0L) {
+                return null to "Failed to read image data"
+            }
+
+            // If the payload is already JPEG/PNG/WebP despite a non-native MIME/extension, keep it directly.
+            sniffNativeImageExt(staged)?.let { nativeExt ->
+                val target = File(dir, uniqueFileName(stem, nativeExt))
+                dst = target
+                moveAtomically(staged, target)
+                rawTmp = null
+                return target.absolutePath to null
+            }
+
+            val (cameraMake, cameraModel, orientation) = runCatching {
+                val exif = ExifInterface(staged)
+                val (make, model) = readCameraExif(exif)
+                val orient = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+                Triple(make, model, orient)
+            }.getOrNull() ?: Triple(null, null, ExifInterface.ORIENTATION_NORMAL)
+
+            val (bitmap, decodeErr) = decodeBitmapWithFallbacks(staged, uri, orientation)
+            if (bitmap == null) {
+                Log.w(TAG, "All decoders failed for $uri (mime=$mime, ext=$ext): $decodeErr")
+                return null to (decodeErr ?: "Unsupported image format ($mime)")
+            }
             val target = File(dir, uniqueFileName(stem, "jpg"))
             dst = target
-            writeUprightJpeg(bitmap, target, cameraMake, cameraModel) ?: return null
-            target.absolutePath
-        } catch (_: Throwable) {
+            writeUprightJpeg(bitmap, target, cameraMake, cameraModel)
+                ?: return null to "Failed to encode JPEG"
+            target.absolutePath to null
+        } catch (e: Throwable) {
+            Log.w(TAG, "copyUriToIncomingCache failed for $uri", e)
             dst?.delete()
+            null to errorSummary(e)
+        } finally {
+            rawTmp?.delete()
+        }
+    }
+
+    private fun errorSummary(e: Throwable): String =
+        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+
+    private fun readHeader(input: java.io.InputStream, maxLen: Int): Pair<ByteArray, Int> {
+        val head = ByteArray(maxLen)
+        var read = 0
+        while (read < maxLen) {
+            val n = input.read(head, read, maxLen - read)
+            if (n < 0) break
+            if (n == 0) continue
+            read += n
+        }
+        return head to read
+    }
+
+    private fun tryCopyProviderTypedImage(uri: Uri, dir: File, stem: String): String? {
+        var target: File? = null
+        return try {
+            contentResolver.openTypedAssetFileDescriptor(uri, "image/jpeg", null)?.use { afd ->
+                afd.createInputStream().use { input ->
+                    val (head, read) = readHeader(input, 12)
+                    val nativeExt = sniffNativeImageExt(head, read) ?: return@use null
+                    val dst = File(dir, uniqueFileName(stem, nativeExt))
+                    target = dst
+                    val ok = dst.outputStream().use { output ->
+                        output.write(head, 0, read)
+                        copyBounded(input, output, MAX_INCOMING_BYTES - read)
+                    }
+                    if (!ok || dst.length() == 0L) {
+                        dst.delete()
+                        null
+                    } else {
+                        target = null
+                        dst.absolutePath
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "openTypedAssetFileDescriptor(image/jpeg) failed for $uri: ${errorSummary(e)}")
+            target?.delete()
             null
+        }
+    }
+
+    private fun sniffNativeImageExt(file: File): String? {
+        val (head, n) = runCatching {
+            file.inputStream().use { readHeader(it, 12) }
+        }.getOrNull() ?: return null
+        return sniffNativeImageExt(head, n)
+    }
+
+    private fun sniffNativeImageExt(head: ByteArray, len: Int): String? {
+        if (len >= 3 &&
+            (head[0].toInt() and 0xFF) == 0xFF &&
+            (head[1].toInt() and 0xFF) == 0xD8 &&
+            (head[2].toInt() and 0xFF) == 0xFF
+        ) {
+            return "jpg"
+        }
+        if (len >= 8 &&
+            (head[0].toInt() and 0xFF) == 0x89 &&
+            head[1] == 0x50.toByte() &&
+            head[2] == 0x4E.toByte() &&
+            head[3] == 0x47.toByte() &&
+            head[4] == 0x0D.toByte() &&
+            head[5] == 0x0A.toByte() &&
+            head[6] == 0x1A.toByte() &&
+            head[7] == 0x0A.toByte()
+        ) {
+            return "png"
+        }
+        if (len >= 12 &&
+            head[0] == 'R'.code.toByte() &&
+            head[1] == 'I'.code.toByte() &&
+            head[2] == 'F'.code.toByte() &&
+            head[3] == 'F'.code.toByte() &&
+            head[8] == 'W'.code.toByte() &&
+            head[9] == 'E'.code.toByte() &&
+            head[10] == 'B'.code.toByte() &&
+            head[11] == 'P'.code.toByte()
+        ) {
+            return "webp"
+        }
+        return null
+    }
+
+    private fun decodeBitmapWithFallbacks(
+        stagedFile: File,
+        uri: Uri?,
+        exifOrientation: Int,
+    ): Pair<Bitmap?, String?> {
+        var lastError: String? = null
+        var partialFallback: Bitmap? = null
+
+        fun keepOrRecyclePartial(candidate: Bitmap) {
+            if (partialFallback == null) {
+                partialFallback = candidate
+            } else {
+                candidate.recycle()
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Attempt 1: ImageDecoder on local staged file, software allocator + sRGB.
+            try {
+                var partial = false
+                val src = ImageDecoder.createSource(stagedFile)
+                val bmp = ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                    decoder.setOnPartialImageListener {
+                        partial = true
+                        true
+                    }
+                }
+                if (!partial) {
+                    partialFallback?.recycle()
+                    return bmp to null
+                }
+                Log.w(TAG, "ImageDecoder(file, SW) returned partial image; trying full fallback decoders")
+                keepOrRecyclePartial(bmp)
+            } catch (e: Throwable) {
+                lastError = errorSummary(e)
+                Log.w(TAG, "ImageDecoder(file, SW) failed: $lastError")
+            }
+
+            // Attempt 2: ImageDecoder on local staged file with default/hardware allocator,
+            // then copy to software ARGB_8888 (some 10-bit HEVC decoders require hardware output).
+            try {
+                var partial = false
+                val src = ImageDecoder.createSource(stagedFile)
+                val hw = ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_DEFAULT
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                    decoder.setOnPartialImageListener {
+                        partial = true
+                        true
+                    }
+                }
+                val sw = ensureSoftwareArgb8888(hw)
+                if (sw != null) {
+                    if (!partial) {
+                        partialFallback?.recycle()
+                        return sw to null
+                    }
+                    Log.w(TAG, "ImageDecoder(file, HW) returned partial image; trying further fallbacks")
+                    keepOrRecyclePartial(sw)
+                } else {
+                    lastError = "Failed to copy hardware bitmap to ARGB_8888"
+                    Log.w(TAG, "ImageDecoder(file, HW): $lastError")
+                }
+            } catch (e: Throwable) {
+                lastError = errorSummary(e)
+                Log.w(TAG, "ImageDecoder(file, HW) failed: $lastError")
+            }
+        }
+
+        // Attempt 3: BitmapFactory on local staged file + manual EXIF rotation.
+        try {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val raw = BitmapFactory.decodeFile(stagedFile.absolutePath, opts)
+            if (raw != null) {
+                partialFallback?.recycle()
+                return applyExifOrientation(raw, exifOrientation) to null
+            }
+            lastError = lastError ?: "BitmapFactory returned null"
+            Log.w(TAG, "BitmapFactory(file) returned null")
+        } catch (e: Throwable) {
+            lastError = errorSummary(e)
+            Log.w(TAG, "BitmapFactory(file) failed: $lastError")
+        }
+
+        // Attempt 4: ImageDecoder directly on the content URI (in case provider handles metadata).
+        if (uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                var partial = false
+                val src = ImageDecoder.createSource(contentResolver, uri)
+                val hw = ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_DEFAULT
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                    decoder.setOnPartialImageListener {
+                        partial = true
+                        true
+                    }
+                }
+                val sw = ensureSoftwareArgb8888(hw)
+                if (sw != null) {
+                    if (!partial) {
+                        partialFallback?.recycle()
+                        return sw to null
+                    }
+                    Log.w(TAG, "ImageDecoder(uri, HW) returned partial image")
+                    keepOrRecyclePartial(sw)
+                } else {
+                    lastError = "Failed to copy hardware bitmap to ARGB_8888"
+                    Log.w(TAG, "ImageDecoder(uri, HW): $lastError")
+                }
+            } catch (e: Throwable) {
+                lastError = errorSummary(e)
+                Log.w(TAG, "ImageDecoder(uri, HW) failed: $lastError")
+            }
+        }
+
+        // Attempt 5: Software HEIF/AVIF decoder (libheif/libde265/dav1d via avif-coder)
+        // for iOS 18+ HDR HEIC screenshots & AVIF images rejected by Android's MediaCodec.
+        if (stagedFile.length() in 1..MAX_SW_HEIF_BYTES) {
+            try {
+                val bytes = stagedFile.readBytes()
+                val coder = Coder()
+                if (coder.isSupportedImage(bytes)) {
+                    val decoded = coder.decode(bytes, PreferredColorConfig.RGBA_8888)
+                    val sw = ensureSoftwareArgb8888(decoded)
+                    if (sw != null) {
+                        partialFallback?.recycle()
+                        return sw to null
+                    }
+                    lastError = "avif-coder returned non-copyable bitmap"
+                    Log.w(TAG, "avif-coder: $lastError")
+                }
+            } catch (e: Throwable) {
+                lastError = errorSummary(e)
+                Log.w(TAG, "avif-coder failed: $lastError")
+            }
+        }
+
+        partialFallback?.let { rescued ->
+            Log.w(TAG, "All full decoders failed; falling back to partial ImageDecoder bitmap")
+            return rescued to null
+        }
+        return null to lastError
+    }
+
+    private fun ensureSoftwareArgb8888(bmp: Bitmap): Bitmap? {
+        if (bmp.config == Bitmap.Config.ARGB_8888) return bmp
+        return try {
+            bmp.copy(Bitmap.Config.ARGB_8888, false)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    private fun applyExifOrientation(bmp: Bitmap, orientation: Int): Bitmap {
+        val m = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> m.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                m.setRotate(180f)
+                m.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                m.setRotate(90f)
+                m.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> m.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                m.setRotate(-90f)
+                m.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> m.setRotate(-90f)
+            else -> return bmp
+        }
+        return try {
+            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            if (rotated !== bmp) bmp.recycle()
+            rotated
+        } catch (_: Throwable) {
+            bmp
         }
     }
 
@@ -433,17 +781,6 @@ class MainActivity : FlutterActivity() {
         return name to size
     }
 
-    private fun decodeBitmap(uri: Uri): Bitmap? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val source = ImageDecoder.createSource(contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        } else {
-            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-        }
-    }
-
     private fun readCameraExif(exif: ExifInterface): Pair<String?, String?> {
         val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.takeIf { it.isNotEmpty() }
         val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.takeIf { it.isNotEmpty() }
@@ -459,14 +796,30 @@ class MainActivity : FlutterActivity() {
         var toCompress = bitmap
         var flat: Bitmap? = null
         try {
-            if (bitmap.hasAlpha()) {
-                val opaque = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-                Canvas(opaque).apply {
-                    drawColor(Color.WHITE)
-                    drawBitmap(bitmap, 0f, 0f, null)
+            val needsSoftware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                (bitmap.config == Bitmap.Config.HARDWARE ||
+                    bitmap.config == Bitmap.Config.RGBA_F16 ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        bitmap.config == Bitmap.Config.RGBA_1010102))
+            if (bitmap.hasAlpha() || needsSoftware) {
+                val src = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    bitmap.config == Bitmap.Config.HARDWARE
+                ) {
+                    bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+                } else {
+                    bitmap
                 }
-                flat = opaque
-                toCompress = opaque
+                try {
+                    val opaque = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+                    flat = opaque
+                    Canvas(opaque).apply {
+                        drawColor(Color.WHITE)
+                        drawBitmap(src, 0f, 0f, null)
+                    }
+                    toCompress = opaque
+                } finally {
+                    if (src !== bitmap) src.recycle()
+                }
             }
             target.outputStream().use { output ->
                 if (!toCompress.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
@@ -551,7 +904,8 @@ class MainActivity : FlutterActivity() {
         var total = 0L
         while (true) {
             val n = input.read(buf)
-            if (n <= 0) return true
+            if (n < 0) return true
+            if (n == 0) continue
             total += n
             if (total > maxBytes) return false
             output.write(buf, 0, n)
@@ -655,22 +1009,23 @@ class MainActivity : FlutterActivity() {
         val dir = File(File(cacheDir, "incoming"), launchId).apply { mkdirs() }
         var dst: File? = null
         return try {
-            val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val source = ImageDecoder.createSource(src)
-                ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                }
-            } else {
-                BitmapFactory.decodeFile(src.absolutePath)
-            } ?: return null
-            val (cameraMake, cameraModel) = runCatching {
-                readCameraExif(ExifInterface(src))
-            }.getOrNull() ?: (null to null)
+            val (cameraMake, cameraModel, orientation) = runCatching {
+                val exif = ExifInterface(src)
+                val (make, model) = readCameraExif(exif)
+                val orient = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+                Triple(make, model, orient)
+            }.getOrNull() ?: Triple(null, null, ExifInterface.ORIENTATION_NORMAL)
+            val (bitmap, _) = decodeBitmapWithFallbacks(src, null, orientation)
+            if (bitmap == null) return null
             val target = File(dir, uniqueFileName(sanitizeStem(src.nameWithoutExtension), "jpg"))
             dst = target
             writeUprightJpeg(bitmap, target, cameraMake, cameraModel) ?: return null
             target.absolutePath
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w(TAG, "prepareLocalImage failed for $src", e)
             dst?.delete()
             null
         }
@@ -775,8 +1130,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        const val TAG = "MosaicIt"
         const val REQ_PICK_MEDIA = 4107
         const val MAX_INCOMING_BYTES = 256L * 1024 * 1024
+        const val MAX_SW_HEIF_BYTES = 64L * 1024 * 1024
         val ICON_PREFIX = MainActivity::class.java.name.substringBeforeLast('.') + ".icon."
         val NATIVE_IMAGE_MIMES = setOf("image/png", "image/jpeg", "image/jpg", "image/webp")
         val NATIVE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp")

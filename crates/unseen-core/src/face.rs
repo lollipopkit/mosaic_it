@@ -1,6 +1,8 @@
 //! Faces in photos and screenshots: YuNet (opencv_zoo, MIT), decoded as
 //! OpenCV's `FaceDetectorYN`.
 
+use std::borrow::Cow;
+
 use image::RgbImage;
 use ndarray::{Array4, ArrayView3, Ix3};
 
@@ -14,10 +16,13 @@ const STRIDES: [usize; 3] = [8, 16, 32];
 const NMS_IOU: f32 = 0.3;
 /// Candidates kept for NMS, as OpenCV's `FaceDetectorYN` `top_k`.
 const TOP_K: usize = 5000;
-/// YuNet detects faces across ~10-300 px, so one pass runs at native size
-/// (capped at [`NATIVE_CAP`]) for small faces and a second pass at [`LARGE_PASS`]
-/// for large faces.
-const NATIVE_CAP: u32 = 3072;
+/// YuNet detects faces across ~10-300 px, so one pass runs at high resolution
+/// bounded by an area budget ([`NATIVE_MAX_PIXELS`], ~1.77 MP: 1536x1152 on 4:3
+/// photos, ~902x1962 on 3x phone screenshots) and a per-axis ceiling
+/// ([`NATIVE_MAX_SIDE`], preserving avatar width on long scrolling screenshots),
+/// plus a second pass at [`LARGE_PASS`] for large/close-up faces.
+const NATIVE_MAX_PIXELS: f64 = 1536.0 * 1152.0;
+const NATIVE_MAX_SIDE: u32 = 3072;
 const LARGE_PASS: u32 = 640;
 
 /// A face detector and its operating points.
@@ -48,8 +53,15 @@ impl FaceDetector {
     /// passes, by descending score.
     pub fn detect(&mut self, img: &RgbImage, min_score: f32) -> Result<Vec<(f32, [f32; 4])>> {
         let min_score = min_score.max(self.review);
-        let long = img.width().max(img.height());
-        let mut found = self.pass(img, (NATIVE_CAP as f32 / long as f32).min(1.0), min_score)?;
+        let (w, h) = img.dimensions();
+        if w == 0 || h == 0 {
+            return Ok(Vec::new());
+        }
+        let long = w.max(h);
+        let area_scale = (NATIVE_MAX_PIXELS / (w as f64 * h as f64)).sqrt();
+        let side_scale = NATIVE_MAX_SIDE as f64 / long as f64;
+        let native_scale = area_scale.min(side_scale).min(1.0) as f32;
+        let mut found = self.pass(img, native_scale, min_score)?;
         if long > LARGE_PASS {
             found.extend(self.pass(img, LARGE_PASS as f32 / long as f32, min_score)?);
         }
@@ -70,7 +82,11 @@ impl FaceDetector {
             ((img.width() as f32 * scale).round() as u32).max(1),
             ((img.height() as f32 * scale).round() as u32).max(1),
         );
-        let px = crate::model::resize(img, nw, nh).into_raw();
+        let px: Cow<'_, [u8]> = if nw == img.width() && nh == img.height() {
+            Cow::Borrowed(img.as_raw())
+        } else {
+            Cow::Owned(crate::model::resize(img, nw, nh).into_raw())
+        };
         let (w, h) = (nw as usize, nh as usize);
         let (pw, ph) = (w.div_ceil(32) * 32, h.div_ceil(32) * 32);
         let mut t = Array4::<f32>::zeros((1, 3, ph, pw));
@@ -82,8 +98,14 @@ impl FaceDetector {
                 }
             }
         }
+        let sx = nw as f32 / img.width() as f32;
+        let sy = nh as f32 / img.height() as f32;
         let out = self.backend.run(t.view())?;
-        decode(&out.outputs, pw, ph, min_score).map(|v| v.into_iter().map(|(s, b)| (s, b.map(|x| x / scale))).collect())
+        decode(&out.outputs, pw, ph, min_score).map(|v| {
+            v.into_iter()
+                .map(|(s, b)| (s, [b[0] / sx, b[1] / sy, b[2] / sx, b[3] / sy]))
+                .collect()
+        })
     }
 }
 
@@ -202,11 +224,21 @@ pub(crate) mod tests {
         let (mut f, sizes) = fake();
         f.detect(&RgbImage::new(1290, 2796), 0.5).unwrap();
         f.detect(&RgbImage::new(4000, 6000), 0.5).unwrap();
+        f.detect(&RgbImage::new(1290, 8000), 0.5).unwrap();
         f.detect(&RgbImage::new(300, 200), 0.5).unwrap();
         assert_eq!(
             *sizes.lock().unwrap(),
-            // Padded to multiples of 32: native, then the 640 pass.
-            vec![(1312, 2816), (320, 640), (2048, 3072), (448, 640), (320, 224)]
+            // Padded to multiples of 32: area-capped native pass (1.77 MP / 3072 max side),
+            // then the 640 pass; long scrolling screenshots stay wide enough for avatars.
+            vec![
+                (928, 1984),
+                (320, 640),
+                (1088, 1632),
+                (448, 640),
+                (512, 3072),
+                (128, 640),
+                (320, 224),
+            ]
         );
     }
 }

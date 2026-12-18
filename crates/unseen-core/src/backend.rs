@@ -20,4 +20,10 @@ pub trait Backend: Send {
 
     /// Runs the graph on a `[1, 3, height, width]` tensor.
     fn run(&mut self, input: ArrayView4<'_, f32>) -> Result<RawOutput>;
+
+    /// Whether an idle background dummy run after load pays off by eagerly
+    /// compiling lazy GPU shader pipelines before the user picks an image.
+    fn needs_warmup(&self) -> bool {
+        false
+    }
 }

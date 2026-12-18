@@ -8,6 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `analysed`, `backends`, `keyframe_file`, `keyframe_file`, `lock`, `mask_data`, `open`, `pixel_rect`, `region`, `regions_of`, `write_image`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AnalysedVideo`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `from`
 
 /// What export would draw over each of `rects`, for the editor to overlay.
@@ -98,6 +99,11 @@ abstract class Session implements RustOpaqueInterface {
   /// Sets the default tiling mode for oversized/ultra-long images (`false` =
   /// single uncropped pass by default; `true` = overlapping tiling).
   void setTileLarge({required bool enabled});
+
+  /// Eagerly warms up lazy GPU shader pipelines on the primary input bucket
+  /// so the first user image hits the warm path. Idempotent and safe to call
+  /// in the background after model load.
+  Future<bool> warmup();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VideoProject>>

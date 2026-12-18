@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, TryLockError};
 
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
@@ -10,7 +10,7 @@ use unseen_core::{
     Candidates, DetectOptions, Detection, Detector, FindOptions, KeyframeOptions, Keyframes, ModelMeta, Obb,
     PersonSegmenter, RedactRegion, RedactStyle, RegionMask, Resolution, Selection, Threshold, Timeline, Tracker,
     blake3_file, export_check_masked_with_options, export_check_with_options, find_similar, image_dimensions,
-    is_camera_photo, load_image, redact, redact_masked, redaction_patches_masked,
+    is_camera_photo, large_image_advice, load_image, redact, redact_masked, redaction_patches_masked,
 };
 use unseen_media::{Timestamp, VideoReader, VideoWriter};
 
@@ -23,6 +23,10 @@ const RECENT_CANDIDATES: usize = 32;
 #[frb(opaque)]
 pub struct Session {
     det: Mutex<Detector>,
+    /// Immutable metadata snapshot so `check_large_image` never blocks on GPU work.
+    meta: ModelMeta,
+    /// Immutable model info snapshot so sync `info()` never blocks the UI thread.
+    info: ModelInfo,
     segmenter: Mutex<Option<PersonSegmenter>>,
     /// Classes off by default, applied to `det` whenever it is locked: setting
     /// them never waits for a running detection.
@@ -47,6 +51,7 @@ pub struct ModelHashes {
     pub sidecar: String,
 }
 
+#[derive(Clone)]
 pub struct ModelInfo {
     pub classes: Vec<String>,
     pub backend: String,
@@ -255,7 +260,7 @@ fn open(path: &str) -> Result<image::RgbImage> {
 #[cfg(target_os = "android")]
 fn backends(
     model: &Path,
-    _resolution: Resolution,
+    _meta: &ModelMeta,
     cache_dir: Option<PathBuf>,
 ) -> anyhow::Result<(
     Box<dyn unseen_core::Backend>,
@@ -288,7 +293,7 @@ fn backends(
 #[cfg(not(target_os = "android"))]
 fn backends(
     model: &Path,
-    resolution: Resolution,
+    meta: &ModelMeta,
     cache_dir: Option<PathBuf>,
 ) -> anyhow::Result<(
     Box<dyn unseen_core::Backend>,
@@ -296,17 +301,26 @@ fn backends(
     Option<PersonSegmenter>,
 )> {
     use unseen_infer::{OrtBackend, OrtOptions, face_detector, person_segmenter};
-    let opts = OrtOptions {
-        per_shape: resolution == Resolution::Pt2,
-        cache_dir,
-        ..Default::default()
-    };
     let seg = match person_segmenter() {
         Ok(s) => Some(s),
         Err(e) => {
             eprintln!("unseen-ffi: person segmenter unavailable, falling back to box redaction: {e}");
             None
         }
+    };
+    #[cfg(target_vendor = "apple")]
+    if unseen_infer::is_coreml_path(model) {
+        let opts = unseen_infer::CoreMlOptions {
+            cache_dir,
+            ..Default::default()
+        };
+        let backend = unseen_infer::CoreMlBackend::for_detector(model, &meta.strides, opts)?;
+        return Ok((Box::new(backend), face_detector()?, seg));
+    }
+    let opts = OrtOptions {
+        per_shape: meta.resolution == Resolution::Pt2,
+        cache_dir,
+        ..Default::default()
     };
     Ok((Box::new(OrtBackend::load_with(model, opts)?), face_detector()?, seg))
 }
@@ -317,10 +331,21 @@ impl Session {
     pub fn load(model_path: String, cache_dir: Option<String>) -> Result<Session> {
         let path = Path::new(&model_path);
         let meta = ModelMeta::load(path)?;
-        let (backend, faces, segmenter) = backends(path, meta.resolution, cache_dir.map(PathBuf::from))
-            .with_context(|| format!("loading {model_path}"))?;
+        let (backend, faces, segmenter) =
+            backends(path, &meta, cache_dir.map(PathBuf::from)).with_context(|| format!("loading {model_path}"))?;
+        let det = Detector::new(meta.clone(), backend).with_faces(faces);
+        let cal = det.meta.calibration.as_ref();
+        let info = ModelInfo {
+            classes: det.classes(),
+            backend: det.backend_name(),
+            domain: cal.map(|c| c.domain.clone()),
+            verified: cal.is_some_and(|c| c.verified),
+            select_thresholds: det.base_select_thresholds(),
+        };
         Ok(Session {
-            det: Mutex::new(Detector::new(meta, backend).with_faces(faces)),
+            det: Mutex::new(det),
+            meta,
+            info,
             segmenter: Mutex::new(segmenter),
             off: Mutex::default(),
             threshold: Mutex::new(ThresholdPreset::Medium),
@@ -345,15 +370,11 @@ impl Session {
 
     #[frb(sync)]
     pub fn info(&self) -> ModelInfo {
-        let det = self.lock();
-        let cal = det.meta.calibration.as_ref();
-        ModelInfo {
-            classes: det.classes(),
-            backend: det.backend_name(),
-            domain: cal.map(|c| c.domain.clone()),
-            verified: cal.is_some_and(|c| c.verified),
-            select_thresholds: det.base_select_thresholds(),
+        let mut info = self.info.clone();
+        if let Ok(det) = self.det.try_lock() {
+            info.backend = det.backend_name();
         }
+        info
     }
 
     /// Classes detected but not pre-selected, and skipped by the export check.
@@ -375,6 +396,18 @@ impl Session {
         self.tile_large.store(enabled, Ordering::Relaxed);
     }
 
+    /// Eagerly warms up lazy GPU shader pipelines on the primary input bucket
+    /// so the first user image hits the warm path. Non-blocking if another
+    /// warmup or detection is already using the backend.
+    pub fn warmup(&self) -> Result<bool> {
+        let mut det = match self.det.try_lock() {
+            Ok(g) => g,
+            Err(TryLockError::WouldBlock) => return Ok(false),
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+        };
+        Ok(det.warmup()?)
+    }
+
     /// Inspects image header dimensions + EXIF without decoding pixels and
     /// returns an advisory if the image is oversized enough to offer a one-time
     /// downscale vs tiling choice.
@@ -382,8 +415,7 @@ impl Session {
         let path = Path::new(&image_path);
         let (w, h) = image_dimensions(path)?;
         let camera_photo = is_camera_photo(path);
-        let det = self.lock();
-        Ok(det.large_image_advice(w, h, camera_photo).map(|a| ImageAdvice {
+        Ok(large_image_advice(&self.meta, w, h, camera_photo).map(|a| ImageAdvice {
             width: a.width,
             height: a.height,
             tile_count: a.tile_count as u32,

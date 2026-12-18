@@ -253,6 +253,8 @@ pub struct Detector {
     threshold: Threshold,
     /// Tells this detector's [`Candidates`] from another's.
     id: u64,
+    /// Whether the backend has already run at least one inference (real or warmup).
+    warmed: bool,
 }
 
 static NEXT_DETECTOR_ID: AtomicU64 = AtomicU64::new(0);
@@ -268,6 +270,7 @@ impl Detector {
             off: HashSet::new(),
             threshold: Threshold::default(),
             id: NEXT_DETECTOR_ID.fetch_add(1, Ordering::Relaxed),
+            warmed: false,
         }
     }
 
@@ -396,6 +399,49 @@ impl Detector {
         s
     }
 
+    /// Preferred `[width, height]` bucket to warm up when the backend uses lazy
+    /// GPU shader compilation: portrait on mobile phones, landscape on desktop.
+    fn warmup_shape(&self, prefer_portrait: bool) -> Option<[u32; 2]> {
+        if let Some(sz) = self.meta.input_size {
+            return Some(sz);
+        }
+        if self.meta.shapes.is_empty() {
+            return None;
+        }
+        let chosen = if prefer_portrait {
+            self.meta
+                .shapes
+                .iter()
+                .copied()
+                .filter(|&[w, h]| h > w)
+                .max_by_key(|&[w, h]| (h, w as u64 * h as u64))
+        } else {
+            self.meta
+                .shapes
+                .iter()
+                .copied()
+                .filter(|&[w, h]| w > h)
+                .max_by_key(|&[w, h]| (w, w as u64 * h as u64))
+        };
+        chosen.or_else(|| self.meta.shapes.first().copied())
+    }
+
+    /// Eagerly runs one zero-filled inference on the primary bucket when the
+    /// backend recommends warmup (e.g. native CoreML Metal GPU pipelines).
+    /// Idempotent and skipped once any real inference has completed.
+    pub fn warmup(&mut self) -> Result<bool> {
+        if self.warmed || !self.backend.needs_warmup() {
+            return Ok(false);
+        }
+        let Some([w, h]) = self.warmup_shape(cfg!(any(target_os = "ios", target_os = "android"))) else {
+            return Ok(false);
+        };
+        let input = ndarray::Array4::<f32>::zeros((1, 3, h as usize, w as usize));
+        let _ = self.backend.run(input.view())?;
+        self.warmed = true;
+        Ok(true)
+    }
+
     /// Applies the optional Stage-2 [`RoiRefiner`] to gray-zone detections,
     /// followed by NMS, overlap suppression (`drop_covered`), and truncation.
     /// Skips dedicated [`PersonDetector`] classes so specialist outputs stay
@@ -441,39 +487,7 @@ impl Detector {
     /// use many tiles / high memory, so the UI can ask the user to choose
     /// downscale vs tiling for this image once.
     pub fn large_image_advice(&self, w: u32, h: u32, camera_photo: bool) -> Option<LargeImageAdvice> {
-        if w == 0 || h == 0 {
-            return None;
-        }
-        let s = match self.meta.resolution {
-            Resolution::Native => 1.0,
-            Resolution::Pt2 => {
-                if camera_photo {
-                    scale_for_photo(w, h)
-                } else {
-                    scale_for(w, h)
-                }
-            }
-        };
-        let (sw, sh) = if s < 1.0 { scaled_size(w, h, s) } else { (w, h) };
-        let (tw, th) = self.single_shape(sw, sh);
-        if sw <= tw && sh <= th {
-            return None;
-        }
-        let (fw, fh) = fit_inside(sw, sh, tw, th);
-        let tile_count = self.plan_for(sw, sh, true).len();
-        let shrink = (sw as f64 / fw as f64).max(sh as f64 / fh as f64);
-        let megapixels = w as u64 * h as u64;
-        if tile_count >= 2 && (shrink >= 1.35 || tile_count >= 4 || megapixels >= 8_000_000) {
-            Some(LargeImageAdvice {
-                width: w,
-                height: h,
-                tile_count,
-                fitted_width: fw,
-                fitted_height: fh,
-            })
-        } else {
-            None
-        }
+        large_image_advice(&self.meta, w, h, camera_photo)
     }
 
     pub fn detect(&mut self, img: &RgbImage, opts: &DetectOptions) -> Result<Vec<Detection>> {
@@ -756,6 +770,7 @@ impl Detector {
             };
             (runs, overview, Vec::new(), Vec::new())
         };
+        self.warmed = true;
         let (w, h) = img.dimensions();
         Ok(Candidates {
             detector: self.id,
@@ -898,61 +913,107 @@ impl Detector {
 
     /// Graph input `(tw, th)` for a single uncropped pass (`tile_large == false`).
     fn single_shape(&self, w: u32, h: u32) -> (u32, u32) {
-        match (self.meta.input_size, self.meta.resolution) {
-            (Some([tw, th]), _) => (tw, th),
-            (None, Resolution::Pt2) => {
-                let [tw, th] = shape_for_single(w, h, &self.meta.shapes);
-                (tw, th)
-            }
-            (None, Resolution::Native) => (
-                (DYNAMIC_TILE as u32).min(w.div_ceil(32) * 32).max(32),
-                (DYNAMIC_TILE as u32).min(h.div_ceil(32) * 32).max(32),
-            ),
-        }
+        single_shape_for(&self.meta, w, h)
     }
 
     /// The runs of the graph over a `w`x`h` graph input: a single uncropped
     /// pass when `tile_large` is false, or a grid of overlapping tiles when
     /// `tile_large` is true.
     fn plan_for(&self, w: u32, h: u32, tile_large: bool) -> Vec<Tile> {
-        if !tile_large {
-            let (tw, th) = self.single_shape(w, h);
-            let (tw, th) = (tw as usize, th as usize);
-            return vec![Tile {
-                x: 0,
-                y: 0,
+        plan_for_meta(&self.meta, w, h, tile_large)
+    }
+}
+
+fn single_shape_for(meta: &ModelMeta, w: u32, h: u32) -> (u32, u32) {
+    match (meta.input_size, meta.resolution) {
+        (Some([tw, th]), _) => (tw, th),
+        (None, Resolution::Pt2) => {
+            let [tw, th] = shape_for_single(w, h, &meta.shapes);
+            (tw, th)
+        }
+        (None, Resolution::Native) => (
+            (DYNAMIC_TILE as u32).min(w.div_ceil(32) * 32).max(32),
+            (DYNAMIC_TILE as u32).min(h.div_ceil(32) * 32).max(32),
+        ),
+    }
+}
+
+fn plan_for_meta(meta: &ModelMeta, w: u32, h: u32, tile_large: bool) -> Vec<Tile> {
+    if !tile_large {
+        let (tw, th) = single_shape_for(meta, w, h);
+        let (tw, th) = (tw as usize, th as usize);
+        return vec![Tile {
+            x: 0,
+            y: 0,
+            w: tw,
+            h: th,
+            own_x: (0.0, w.min(tw as u32) as f32),
+            own_y: (0.0, h.min(th as u32) as f32),
+        }];
+    }
+    let (tw, th) = match (meta.input_size, meta.resolution) {
+        (Some([tw, th]), _) => (tw as usize, th as usize),
+        (None, Resolution::Pt2) => {
+            let [tw, th] = shape_for(w, h, &meta.shapes);
+            (tw as usize, th as usize)
+        }
+        (None, Resolution::Native) => (
+            DYNAMIC_TILE.min((w as usize).div_ceil(32) * 32),
+            DYNAMIC_TILE.min((h as usize).div_ceil(32) * 32),
+        ),
+    };
+    let (w, h) = (w as usize, h as usize);
+    let cols = tile_plan(w, tw, TILE_OVERLAP_X);
+    tile_plan(h, th, TILE_OVERLAP_Y)
+        .into_iter()
+        .flat_map(|(y, ylo, yhi)| {
+            cols.iter().map(move |&(x, xlo, xhi)| Tile {
+                x,
+                y,
                 w: tw,
                 h: th,
-                own_x: (0.0, w.min(tw as u32) as f32),
-                own_y: (0.0, h.min(th as u32) as f32),
-            }];
-        }
-        let (tw, th) = match (self.meta.input_size, self.meta.resolution) {
-            (Some([tw, th]), _) => (tw as usize, th as usize),
-            (None, Resolution::Pt2) => {
-                let [tw, th] = shape_for(w, h, &self.meta.shapes);
-                (tw as usize, th as usize)
-            }
-            (None, Resolution::Native) => (
-                DYNAMIC_TILE.min((w as usize).div_ceil(32) * 32),
-                DYNAMIC_TILE.min((h as usize).div_ceil(32) * 32),
-            ),
-        };
-        let (w, h) = (w as usize, h as usize);
-        let cols = tile_plan(w, tw, TILE_OVERLAP_X);
-        tile_plan(h, th, TILE_OVERLAP_Y)
-            .into_iter()
-            .flat_map(|(y, ylo, yhi)| {
-                cols.iter().map(move |&(x, xlo, xhi)| Tile {
-                    x,
-                    y,
-                    w: tw,
-                    h: th,
-                    own_x: (xlo, xhi),
-                    own_y: (ylo, yhi),
-                })
+                own_x: (xlo, xhi),
+                own_y: (ylo, yhi),
             })
-            .collect()
+        })
+        .collect()
+}
+
+/// Pure lock-free check for whether `(w, h)` warrants offering the user a
+/// one-time downscale vs tiling choice under `meta`.
+pub fn large_image_advice(meta: &ModelMeta, w: u32, h: u32, camera_photo: bool) -> Option<LargeImageAdvice> {
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let s = match meta.resolution {
+        Resolution::Native => 1.0,
+        Resolution::Pt2 => {
+            if camera_photo {
+                scale_for_photo(w, h)
+            } else {
+                scale_for(w, h)
+            }
+        }
+    };
+    let (sw, sh) = if s < 1.0 { scaled_size(w, h, s) } else { (w, h) };
+    let (tw, th) = single_shape_for(meta, sw, sh);
+    if sw <= tw && sh <= th {
+        return None;
+    }
+    let (fw, fh) = fit_inside(sw, sh, tw, th);
+    let tile_count = plan_for_meta(meta, sw, sh, true).len();
+    let shrink = (sw as f64 / fw as f64).max(sh as f64 / fh as f64);
+    let megapixels = w as u64 * h as u64;
+    if tile_count >= 2 && (shrink >= 1.35 || tile_count >= 4 || megapixels >= 8_000_000) {
+        Some(LargeImageAdvice {
+            width: w,
+            height: h,
+            tile_count,
+            fitted_width: fw,
+            fitted_height: fh,
+        })
+    } else {
+        None
     }
 }
 
@@ -2106,5 +2167,83 @@ mod tests {
         assert!((persons[0].score - 0.88).abs() < 1e-6);
         // Face detector ran concurrently alongside both.
         assert!(out.iter().any(|d| d.class == "face"));
+    }
+
+    #[test]
+    fn warmup_runs_once_for_lazy_gpu_backends_and_picks_expected_bucket() {
+        struct WarmupStub {
+            recommend: bool,
+            seen: Arc<std::sync::Mutex<Vec<(usize, usize)>>>,
+        }
+        impl Backend for WarmupStub {
+            fn name(&self) -> String {
+                "warmup-stub".into()
+            }
+            fn needs_warmup(&self) -> bool {
+                self.recommend
+            }
+            fn run(&mut self, input: ArrayView4<'_, f32>) -> Result<RawOutput> {
+                let (_, _, h, w) = input.dim();
+                self.seen.lock().unwrap().push((w, h));
+                let s = Array4::<f32>::zeros((1, 1, h / 32, w / 32));
+                let b = Array4::<f32>::zeros((1, 4, h / 32, w / 32));
+                Ok(RawOutput {
+                    outputs: vec![s.into_dyn(), b.into_dyn()],
+                })
+            }
+        }
+
+        let meta = ModelMeta {
+            classes: vec!["email".into()],
+            strides: vec![32],
+            input_size: None,
+            shapes: vec![[896, 1792], [1280, 896], [1280, 1280], [1792, 896]],
+            resolution: Resolution::Pt2,
+            obb: false,
+            calibration: None,
+        };
+
+        // Backends that do not request warmup are untouched.
+        let seen_no = Arc::default();
+        let mut det_no = Detector::new(
+            meta.clone(),
+            Box::new(WarmupStub {
+                recommend: false,
+                seen: Arc::clone(&seen_no),
+            }),
+        );
+        assert!(!det_no.warmup().unwrap());
+        assert!(seen_no.lock().unwrap().is_empty());
+
+        // Lazy GPU backends warm up once and are idempotent afterwards.
+        let seen_yes = Arc::default();
+        let mut det_yes = Detector::new(
+            meta.clone(),
+            Box::new(WarmupStub {
+                recommend: true,
+                seen: Arc::clone(&seen_yes),
+            }),
+        );
+        assert_eq!(det_yes.warmup_shape(true), Some([896, 1792]));
+        assert_eq!(det_yes.warmup_shape(false), Some([1792, 896]));
+        assert!(det_yes.warmup().unwrap());
+        assert!(!det_yes.warmup().unwrap());
+        assert_eq!(seen_yes.lock().unwrap().len(), 1);
+
+        // Once a real detection runs, subsequent warmup is skipped.
+        let seen_det = Arc::default();
+        let mut det_after = Detector::new(
+            meta,
+            Box::new(WarmupStub {
+                recommend: true,
+                seen: Arc::clone(&seen_det),
+            }),
+        );
+        det_after
+            .detect(&RgbImage::new(640, 480), &DetectOptions::default())
+            .unwrap();
+        assert_eq!(seen_det.lock().unwrap().len(), 1);
+        assert!(!det_after.warmup().unwrap());
+        assert_eq!(seen_det.lock().unwrap().len(), 1);
     }
 }

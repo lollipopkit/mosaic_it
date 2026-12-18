@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:fl_lib/fl_lib.dart'
     show SegmentedTab, SegmentedTabs, SheetScaffold, showResizableSheet;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -155,7 +155,10 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
         _draft.setShot(Shot.detected(file, detected));
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      final msg = e is PlatformException && (e.message?.isNotEmpty ?? false)
+          ? e.message!
+          : '$e';
+      if (mounted) setState(() => _error = msg);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -318,7 +321,10 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
       }
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      final msg = e is PlatformException && (e.message?.isNotEmpty ?? false)
+          ? e.message!
+          : '$e';
+      if (mounted) setState(() => _error = msg);
     } finally {
       if (tempFile != null && await tempFile.exists()) {
         try {

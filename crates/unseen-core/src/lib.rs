@@ -19,7 +19,9 @@ mod video;
 
 pub use backend::{Backend, RawOutput};
 pub use calibrate::{Calibration, Calibrator, ClassThreshold};
-pub use detect::{Candidates, DetectOptions, Detection, Detector, LargeImageAdvice, Selection, Threshold, nms};
+pub use detect::{
+    Candidates, DetectOptions, Detection, Detector, LargeImageAdvice, Selection, Threshold, large_image_advice, nms,
+};
 pub use eval::{ClassReport, CocoDataset, EvalOptions, EvalReport, Evaluator, GtImage};
 pub use face::{FACE, FaceDetector};
 pub use manifest::{FORMAT, MIN_FORMAT, Manifest, ModelEntry, PUBLIC_KEY, blake3_file, default_manifest, sign};

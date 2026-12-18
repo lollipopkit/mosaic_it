@@ -1,7 +1,8 @@
-//! Links Apple's Clang runtime archive when building ONNX Runtime for Apple
-//! targets. Prebuilt ONNX Runtime 1.31+ CoreML objects emit `@available(...)`
-//! checks referencing `___isPlatformVersionAtLeast`, which lives in
-//! `libclang_rt.{osx,ios,iossim}.a` and is not linked automatically by `rustc`.
+//! Compiles the native CoreML Objective-C bridge (`coreml-native`) and links
+//! Apple's Clang runtime archive when building for Apple targets. Prebuilt
+//! ONNX Runtime CoreML objects and `@available(...)` checks reference
+//! `___isPlatformVersionAtLeast`, which lives in `libclang_rt.{osx,ios,iossim}.a`
+//! and is not linked automatically by `rustc`.
 
 use std::env;
 use std::path::PathBuf;
@@ -10,10 +11,25 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
-    if env::var_os("CARGO_FEATURE_ORT").is_none() {
+    if env::var("CARGO_CFG_TARGET_VENDOR").as_deref() != Ok("apple") {
         return;
     }
-    if env::var("CARGO_CFG_TARGET_VENDOR").as_deref() != Ok("apple") {
+
+    let has_coreml_native = env::var_os("CARGO_FEATURE_COREML_NATIVE").is_some();
+    let has_ort = env::var_os("CARGO_FEATURE_ORT").is_some();
+
+    if has_coreml_native {
+        println!("cargo:rerun-if-changed=src/coreml_bridge.m");
+        cc::Build::new()
+            .file("src/coreml_bridge.m")
+            .flag("-fobjc-arc")
+            .flag("-fmodules")
+            .compile("unseen_coreml_bridge");
+        println!("cargo:rustc-link-lib=framework=CoreML");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+    }
+
+    if !has_ort && !has_coreml_native {
         return;
     }
 

@@ -83,6 +83,8 @@ class PlatformBridge {
       return _parsePaths(raw);
     } on MissingPluginException {
       return const [];
+    } on PlatformException {
+      rethrow;
     } catch (_) {
       return const [];
     }
@@ -125,6 +127,8 @@ class PlatformBridge {
       return _parsePaths(raw);
     } on MissingPluginException {
       return const [];
+    } on PlatformException {
+      rethrow;
     } catch (_) {
       return const [];
     }

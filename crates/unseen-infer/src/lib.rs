@@ -6,6 +6,12 @@ mod onnx;
 #[cfg(feature = "ort")]
 pub use onnx::{OrtBackend, OrtOptions, face_detector, person_detector, person_segmenter, roi_refiner};
 
+#[cfg(all(target_vendor = "apple", feature = "coreml-native"))]
+mod coreml;
+
+#[cfg(all(target_vendor = "apple", feature = "coreml-native"))]
+pub use coreml::{CoreMlBackend, CoreMlOptions, is_coreml_path};
+
 #[cfg(feature = "litert")]
 mod litert;
 

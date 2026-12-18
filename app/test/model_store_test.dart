@@ -44,4 +44,17 @@ void main() {
       '/c/m.tflite.json',
     ));
   });
+
+  test(
+    'pairs CoreML .mlmodelc directory with trailing slash and multi-dot name',
+    () {
+      expect(
+        pickModelFiles([
+          '/a/unseen-det-0.9.0.mlmodelc/',
+          '/a/unseen-det-0.9.0.mlmodelc.json',
+        ]),
+        ('/a/unseen-det-0.9.0.mlmodelc', '/a/unseen-det-0.9.0.mlmodelc.json'),
+      );
+    },
+  );
 }

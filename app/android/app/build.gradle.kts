@@ -34,7 +34,7 @@ android {
 
     // The APK ships arm64-v8a alone, the ABI of the LiteRT libraries below
     // (Flutter sets its own abiFilters per build type).
-    packaging { jniLibs { excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**") } }
+    packaging { jniLibs { excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**") } }
     // Keep bundled .tflite weights uncompressed in the APK for fast extraction.
     androidResources { noCompress += listOf("tflite", "onnx") }
 
@@ -99,6 +99,10 @@ flutter {
 val litert: Configuration by configurations.creating { isTransitive = false }
 
 dependencies {
+    // Software HEIF/HEVC + AVIF fallback for iOS 18+ HDR HEIC screenshots that
+    // Android's MediaCodec (c2.*.hevc.decoder) rejects with error 14 (3.0.0
+    // keeps minCompileSdk=36 matching Flutter's default compileSdk).
+    implementation("io.github.awxkee:avif-coder:3.0.0")
     litert("com.google.ai.edge.litert:litert:2.3.2@aar")
     litert("com.google.ai.edge.litert:litert-gpu:2.3.2@aar")
 }

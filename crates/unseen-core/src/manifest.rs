@@ -63,12 +63,73 @@ fn err(p: &Path, e: impl std::fmt::Display) -> Error {
     Error::Meta(format!("{}: {e}", p.display()))
 }
 
-/// Hex BLAKE3 of a file.
+/// Hex BLAKE3 of a file or directory bundle (such as a compiled `.mlmodelc`).
+///
+/// Directories are hashed deterministically under a domain tag by sorting all
+/// contained regular files by forward-slash UTF-8 relative path and feeding
+/// `(rel_path, NUL, byte_len_le, bytes)` for each entry. Symlinks and special
+/// files are rejected so tampered bundles cannot hide unhashed content.
 pub fn blake3_file(p: &Path) -> Result<String> {
+    if p.is_dir() {
+        let mut files = Vec::new();
+        collect_files(p, p, &mut files)?;
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut h = blake3::Hasher::new();
+        h.update(b"unseen-dir-v1\0");
+        for (rel, full) in files {
+            let mut f = std::fs::File::open(&full).map_err(|e| err(&full, e))?;
+            let len = f.metadata().map_err(|e| err(&full, e))?.len();
+            h.update(rel.as_bytes());
+            h.update(&[0]);
+            h.update(&len.to_le_bytes());
+            let copied = std::io::copy(&mut f, &mut h).map_err(|e| err(&full, e))?;
+            if copied != len {
+                return Err(Error::Meta(format!(
+                    "{}: file size changed while hashing ({copied} != {len})",
+                    full.display()
+                )));
+            }
+        }
+        return Ok(h.finalize().to_hex().to_string());
+    }
     let f = std::fs::File::open(p).map_err(|e| err(p, e))?;
     let mut h = blake3::Hasher::new();
     h.update_reader(f).map_err(|e| err(p, e))?;
     Ok(h.finalize().to_hex().to_string())
+}
+
+fn collect_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    for entry in std::fs::read_dir(dir).map_err(|e| err(dir, e))? {
+        let entry = entry.map_err(|e| err(dir, e))?;
+        let path = entry.path();
+        let ty = entry.file_type().map_err(|e| err(&path, e))?;
+        if ty.is_symlink() {
+            return Err(Error::Meta(format!(
+                "{}: symlinks are not allowed inside model bundles",
+                path.display()
+            )));
+        }
+        if ty.is_dir() {
+            collect_files(root, &path, out)?;
+        } else if ty.is_file() {
+            let rel_path = path.strip_prefix(root).map_err(|e| err(&path, e))?;
+            let mut parts = Vec::new();
+            for c in rel_path.components() {
+                let s = c
+                    .as_os_str()
+                    .to_str()
+                    .ok_or_else(|| Error::Meta(format!("{}: non-UTF-8 path in model bundle", path.display())))?;
+                parts.push(s);
+            }
+            out.push((parts.join("/"), path));
+        } else {
+            return Err(Error::Meta(format!(
+                "{}: unsupported entry type inside model bundle",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn key<const N: usize>(what: &str, hex: &str) -> Result<[u8; N]> {
@@ -334,5 +395,28 @@ mod tests {
         std::fs::write(ModelMeta::sidecar(&model), "1").unwrap();
         assert_eq!(manifest.verify(&model).unwrap().version, "1");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn blake3_file_hashes_directory_bundles_deterministically() {
+        let base = std::env::temp_dir().join(format!("unseen-manifest-dir-{}", std::process::id()));
+        let a = base.join("a.mlmodelc");
+        let b = base.join("b.mlmodelc");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(a.join("weights")).unwrap();
+        std::fs::create_dir_all(b.join("weights")).unwrap();
+        // Write files in different orders to ensure sorting makes the hash deterministic.
+        std::fs::write(a.join("model.mil"), "mil-text").unwrap();
+        std::fs::write(a.join("weights/weight.bin"), [1u8, 2, 3, 4]).unwrap();
+        std::fs::write(b.join("weights/weight.bin"), [1u8, 2, 3, 4]).unwrap();
+        std::fs::write(b.join("model.mil"), "mil-text").unwrap();
+
+        let ha = blake3_file(&a).unwrap();
+        let hb = blake3_file(&b).unwrap();
+        assert_eq!(ha, hb);
+
+        std::fs::write(b.join("weights/weight.bin"), [1u8, 2, 3, 5]).unwrap();
+        assert_ne!(ha, blake3_file(&b).unwrap());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }
