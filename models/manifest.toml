@@ -306,3 +306,33 @@ blake3 = "90846cfac1a7b8bf2148c1fc5ff72f948ef56ad49e8fad10b053800b5a29f2ab"
 sidecar_blake3 = "75fc498048e02d1bc5a6feba139861053490eda91a3ba37da1299c7f5eb265b8"
 url = "https://pub.lolli.tech/models/unseen/0.8.8"
 format = 4
+
+[[model]]
+name = "unseen-det"
+version = "0.9.0"
+variant = "tiled"
+file = "unseen-det-tile.onnx"
+blake3 = "aa9e4b7ff39af4e84c1b0cd8f8521ed4b6054047ed1327d3e7c1016dbf1fc231"
+sidecar_blake3 = "ed1d1a9f4b781552a2c9f55281e14916afdefee3740db03f4ccd9b2a639bf234"
+url = "https://pub.lolli.tech/models/unseen/0.9.0"
+format = 4
+
+[[model]]
+name = "unseen-det"
+version = "0.9.0"
+variant = "litert"
+file = "unseen-det.tflite"
+blake3 = "23f88c726a4f54d486d21bb20ffb60fd6f4681d2cb25c3b44497d1fd1fc8ff7a"
+sidecar_blake3 = "ed1d1a9f4b781552a2c9f55281e14916afdefee3740db03f4ccd9b2a639bf234"
+url = "https://pub.lolli.tech/models/unseen/0.9.0"
+format = 4
+
+[[model]]
+name = "unseen-det"
+version = "0.9.0"
+variant = "coreml"
+file = "unseen-det.mlmodelc.tar"
+blake3 = "6722aa62264b3aab4c3d35e312b303a4410a2f2181bc1937e6f8a80e6e921443"
+sidecar_blake3 = "ed1d1a9f4b781552a2c9f55281e14916afdefee3740db03f4ccd9b2a639bf234"
+url = "https://pub.lolli.tech/models/unseen/0.9.0"
+format = 4
