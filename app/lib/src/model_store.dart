@@ -16,7 +16,7 @@ final modelExtensions = Platform.isAndroid
     : const ['.onnx'];
 
 /// Fallback version label when `bundled.stamp` is absent (e.g. unit tests).
-const defaultBundledModelVersion = '0.9.0';
+const defaultBundledModelVersion = '0.9.1';
 
 bool _isBundleDirExt(String path) {
   final lower = path.toLowerCase();
