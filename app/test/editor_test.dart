@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_lib/fl_lib.dart' show ScreenEdge, SystemBars;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -211,6 +212,236 @@ void main() {
     s.undo();
     expect(s.shot.boxes, isEmpty);
   });
+
+  testWidgets(
+    'pinch zoom with one finger inside and one outside image never draws a box',
+    (t) async {
+      // 400x400 image centred in an 800x400 viewport: image spans x in [200, 600],
+      // leaving letterbox margins at x in [0, 200) and (600, 800].
+      final s = EditSession([Shot(png, const Size(400, 400), [])]);
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.binding.setSurfaceSize(const Size(800, 400));
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SizedBox(
+            width: 800,
+            height: 400,
+            child: BoxEditor(session: s, drawing: true),
+          ),
+        ),
+      );
+
+      double zoom() => t
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+
+      expect(zoom(), closeTo(1.0, 0.01));
+
+      // Case A: finger 1 starts inside image (even moving briefly), finger 2
+      // lands outside image, both pinch out, then fingers lift asynchronously.
+      final g1 = await t.startGesture(const Offset(320, 200), pointer: 1);
+      await g1.moveBy(const Offset(10, 10));
+      await t.pump();
+      final g2 = await t.startGesture(const Offset(100, 200), pointer: 2);
+      await t.pump();
+      for (var i = 0; i < 4; i++) {
+        await g1.moveBy(const Offset(20, 0));
+        await g2.moveBy(const Offset(-20, 0));
+        await t.pump();
+      }
+      await g2.up();
+      await t.pump();
+      // Trailing movement by the remaining finger must not draw or pan.
+      await g1.moveBy(const Offset(30, 30));
+      await g1.up();
+      await t.pumpAndSettle();
+
+      expect(s.shot.boxes, isEmpty);
+      expect(zoom(), greaterThan(1.2));
+
+      // Case B: finger 1 lands outside image first, finger 2 lands inside image.
+      final g3 = await t.startGesture(const Offset(60, 200), pointer: 3);
+      await t.pump();
+      final g4 = await t.startGesture(const Offset(400, 200), pointer: 4);
+      await t.pump();
+      for (var i = 0; i < 3; i++) {
+        await g3.moveBy(const Offset(15, 0));
+        await g4.moveBy(const Offset(-15, 0));
+        await t.pump();
+      }
+      await g3.up();
+      await g4.moveBy(const Offset(25, 25));
+      await g4.up();
+      await t.pumpAndSettle();
+
+      expect(s.shot.boxes, isEmpty);
+
+      // Next fresh single-finger drag inside the image still draws normally.
+      await t.dragFrom(const Offset(350, 150), const Offset(80, 60));
+      await t.pump();
+      expect(s.shot.boxes, hasLength(1));
+      expect(s.shot.boxes.single.source, BoxSource.drawn);
+    },
+  );
+
+  testWidgets(
+    'second finger outside image restores active person mask and preserves redo stack',
+    (t) async {
+      final mask = RegionMaskData(
+        width: 2,
+        height: 2,
+        data: Uint8List.fromList([255, 255, 255, 255]),
+      );
+      final b = EditBox(
+        rect: const Rect.fromLTRB(100, 100, 220, 180),
+        className: 'person',
+        score: 0.9,
+        selected: true,
+        source: BoxSource.detector,
+        mask: mask,
+        useMask: true,
+      );
+      final s = EditSession([
+        Shot(png, const Size(400, 400), [b]),
+      ]);
+      // Seed an undone entry so `canRedo == true` before the cancelled drag.
+      s.record();
+      b.selected = false;
+      s.changed();
+      s.undo();
+      expect(s.canRedo, isTrue);
+
+      var needMaskCalls = 0;
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.binding.setSurfaceSize(const Size(800, 400));
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SizedBox(
+            width: 800,
+            height: 400,
+            child: BoxEditor(
+              session: s,
+              drawing: false,
+              onNeedMask: (_) => needMaskCalls++,
+            ),
+          ),
+        ),
+      );
+      s.active = b;
+      await t.pump();
+
+      // Finger 1 drags the active person box (image x=160 -> viewport x=360),
+      // clearing the stale mask during the move.
+      final g1 = await t.startGesture(const Offset(360, 140), pointer: 10);
+      await g1.moveBy(const Offset(25, 15));
+      await t.pump();
+      expect(b.rect.left, closeTo(125, 1));
+      expect(b.mask, isNull);
+      expect(b.useMask, isFalse);
+
+      // Second finger lands outside the image: drag cancels, restoring rect,
+      // mask, and redo stack without invoking onNeedMask.
+      final g2 = await t.startGesture(const Offset(80, 140), pointer: 11);
+      await t.pump();
+      await g1.moveBy(const Offset(10, 0));
+      await g2.moveBy(const Offset(-10, 0));
+      await t.pump();
+      await g2.up();
+      await g1.up();
+      await t.pumpAndSettle();
+
+      expect(b.rect, const Rect.fromLTRB(100, 100, 220, 180));
+      expect(b.selected, isTrue);
+      expect(b.mask, same(mask));
+      expect(b.useMask, isTrue);
+      expect(s.canUndo, isFalse);
+      expect(s.canRedo, isTrue);
+      expect(needMaskCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'stationary finger inside image plus second finger outside suppresses tap and long-press',
+    (t) async {
+      final b = box(const Rect.fromLTRB(100, 100, 220, 180), selected: true);
+      final s = EditSession([
+        Shot(png, const Size(400, 400), [b]),
+      ]);
+      var longPressCalls = 0;
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.binding.setSurfaceSize(const Size(800, 400));
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SizedBox(
+            width: 800,
+            height: 400,
+            child: BoxEditor(
+              session: s,
+              drawing: false,
+              onLongPress: (_, _) => longPressCalls++,
+            ),
+          ),
+        ),
+      );
+
+      // Finger 1 holds still inside the box (< kTouchSlop), finger 2 touches
+      // outside and lifts; holding past long-press timeout and lifting finger 1
+      // must neither toggle selection nor fire onLongPress.
+      final g1 = await t.startGesture(const Offset(360, 140), pointer: 20);
+      await t.pump(const Duration(milliseconds: 50));
+      final g2 = await t.startGesture(const Offset(80, 140), pointer: 21);
+      await t.pump(const Duration(milliseconds: 50));
+      await g2.up();
+      await t.pump(const Duration(milliseconds: 600));
+      await g1.up();
+      await t.pumpAndSettle();
+
+      expect(b.selected, isTrue);
+      expect(s.active, isNull);
+      expect(longPressCalls, 0);
+
+      // A fresh single-finger tap afterwards still toggles the box normally.
+      await t.tapAt(const Offset(360, 140));
+      await t.pump();
+      expect(b.selected, isFalse);
+    },
+  );
+
+  testWidgets(
+    'trackpad pan-zoom cancels in-progress draw and recovers cleanly',
+    (t) async {
+      final s = await pump(t, [], drawing: true);
+      final g1 = await t.startGesture(const Offset(100, 100), pointer: 30);
+      await g1.moveBy(const Offset(80, 60));
+      await t.pump();
+
+      t.binding.handlePointerEvent(
+        const PointerPanZoomStartEvent(pointer: 31, position: Offset(200, 200)),
+      );
+      await t.pump();
+      await g1.moveBy(const Offset(40, 40));
+      await g1.up();
+      t.binding.handlePointerEvent(
+        const PointerPanZoomEndEvent(pointer: 31, position: Offset(200, 200)),
+      );
+      await t.pumpAndSettle();
+
+      expect(s.shot.boxes, isEmpty);
+
+      // Next fresh single-finger drag draws normally after pan-zoom ends.
+      await t.dragFrom(const Offset(50, 50), const Offset(100, 60));
+      await t.pump();
+      expect(s.shot.boxes, hasLength(1));
+    },
+  );
 
   testWidgets('the active box moves with a drag and resizes by a corner', (
     t,

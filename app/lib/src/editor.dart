@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart'
+    show PointerPanZoomEndEvent, PointerPanZoomStartEvent;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -163,9 +165,15 @@ class _BoxEditorState extends State<BoxEditor> {
   double _fitScale = 1;
 
   _Grab? _grab;
-  bool _recorded = false;
+  EditSnapshot? _pendingSnapshot;
   bool _tapping = false;
   final _pointers = <int>{};
+  final _panZooms = <int>{};
+
+  /// Stays true for the entire touch cycle once a second pointer or trackpad
+  /// pan/zoom activates, preventing trailing single-finger moves or taps from
+  /// drawing, panning, or toggling boxes when fingers lift asynchronously.
+  bool _multiGesture = false;
 
   /// Tracks overlapping boxes already cycled past at a tap position so repeated
   /// taps at the same spot reach every box underneath cleanly.
@@ -173,6 +181,7 @@ class _BoxEditorState extends State<BoxEditor> {
 
   /// Two or more fingers down: the view zooms and pans.
   bool get _multi => _pointers.length > 1;
+  bool get _panZoomActive => _panZooms.isNotEmpty;
 
   /// Redaction previews of the selected boxes, and what they were made for.
   List<(Rect, ui.Image)> _previews = [];
@@ -208,14 +217,24 @@ class _BoxEditorState extends State<BoxEditor> {
     super.didUpdateWidget(old);
     if (old.session != widget.session) {
       old.session.removeListener(_changed);
+      final snap = _pendingSnapshot;
+      _grab = null;
+      _pendingSnapshot = null;
+      if (snap != null) old.session.restore(snap, notify: false);
       widget.session.addListener(_changed);
       _tapCycle = null;
+    } else if (old.drawing && !widget.drawing && _grab is _Draw) {
+      _grab = null;
     }
   }
 
   @override
   void dispose() {
     _s.removeListener(_changed);
+    final snap = _pendingSnapshot;
+    _grab = null;
+    _pendingSnapshot = null;
+    if (snap != null) _s.restore(snap, notify: false);
     _view.dispose();
     _previewTimer?.cancel();
     for (final (_, im) in _previews) {
@@ -227,6 +246,23 @@ class _BoxEditorState extends State<BoxEditor> {
   void _changed() {
     if (!_tapping) _tapCycle = null;
     if (_fittedFor?.$1 != _size) _fittedFor = null;
+    final grabbedBox = switch (_grab) {
+      _Move(:final box) => box,
+      _Resize(:final box) => box,
+      _Rotate(:final box) => box,
+      _Draw() || null => null,
+    };
+    if (grabbedBox != null) {
+      if (!_shot.boxes.contains(grabbedBox)) {
+        _grab = null;
+        _pendingSnapshot = null;
+      } else if (_s.active != grabbedBox) {
+        final snap = _pendingSnapshot;
+        _grab = null;
+        _pendingSnapshot = null;
+        if (snap != null) _s.restore(snap, notify: false);
+      }
+    }
     setState(() {});
   }
 
@@ -394,15 +430,33 @@ class _BoxEditorState extends State<BoxEditor> {
 
   // --- pointers -----------------------------------------------------------
 
+  Offset _toScene(Offset viewportPos) => _view.toScene(viewportPos);
+
+  void _panZoomStart(PointerPanZoomStartEvent e) {
+    _panZooms.add(e.pointer);
+    _multiGesture = true;
+    _end(cancel: true);
+    setState(() {});
+  }
+
+  void _panZoomEnd(PointerPanZoomEndEvent e) {
+    if (!_panZooms.remove(e.pointer)) return;
+    setState(() {});
+  }
+
   void _down(PointerDownEvent e) {
+    final fresh = _pointers.isEmpty;
     _pointers.add(e.pointer);
-    if (_multi) {
-      // A second finger: zoom and pan instead of drawing or moving.
+    if (fresh && !_panZoomActive) _multiGesture = false;
+    if (_multi || _panZoomActive) {
+      _multiGesture = true;
+      // A second finger (anywhere in the viewport, inside or outside the image)
+      // switches the cycle to zoom/pan and cancels any in-progress draw/edit.
       _end(cancel: true);
       setState(() {});
       return;
     }
-    final p = e.localPosition;
+    final p = _toScene(e.localPosition);
     final a = _s.active;
     _Grab? g;
     if (a != null) {
@@ -418,37 +472,43 @@ class _BoxEditorState extends State<BoxEditor> {
         }
       }
     }
-    if (g == null && widget.drawing) g = _Draw(p);
+    if (g == null && widget.drawing && (Offset.zero & _size).contains(p)) {
+      g = _Draw(p);
+    }
     if (g != null) {
-      _recorded = false;
+      _pendingSnapshot = null;
       setState(() => _grab = g);
     }
   }
 
   void _move(PointerMoveEvent e) {
+    if (_multiGesture || _panZoomActive) return;
     final g = _grab;
-    if (_multi) return;
     if (g == null) {
       // One finger on nothing to grab moves the view. Done here, not by the
       // viewer, so a drag that starts on a box never pans first.
       if (!widget.drawing) {
-        _view.value = Matrix4.translationValues(e.delta.dx, e.delta.dy, 0)
-          ..multiply(_view.value);
+        _view.value = Matrix4.translationValues(
+          e.localDelta.dx,
+          e.localDelta.dy,
+          0,
+        )..multiply(_view.value);
       }
       return;
     }
-    final p = e.localPosition;
+    final p = _toScene(e.localPosition);
     // Ignore tiny finger jitter before starting a move so a long-press on the
     // active box never edits it or drops its silhouette mask.
-    if (!_recorded &&
+    if (_pendingSnapshot == null &&
         g is _Move &&
         (p - g.start).distance < _moveSlop / _zoom) {
       return;
     }
-    // Only a real change goes into the history; a tap does not.
-    if (!_recorded && g is! _Draw) {
-      _s.record();
-      _recorded = true;
+    // Capture a pending snapshot before the first mutation; it is committed
+    // only when the gesture finishes normally so cancelling never touches
+    // undo/redo history.
+    if (_pendingSnapshot == null && g is! _Draw) {
+      _pendingSnapshot = _s.capture();
       // Clear any stale contour mask before geometry changes so an edited box
       // never paints an offset silhouette; `_end` requests a fresh mask.
       final movedBox = switch (g) {
@@ -540,15 +600,15 @@ class _BoxEditorState extends State<BoxEditor> {
   void _up(PointerEvent e) {
     final wasMulti = _multi;
     _pointers.remove(e.pointer);
-    _end(cancel: e is PointerCancelEvent);
+    _end(cancel: e is PointerCancelEvent || _multiGesture);
     if (wasMulti != _multi) setState(() {});
   }
 
   void _end({required bool cancel}) {
     final g = _grab;
     if (g == null) return;
-    final wasRecorded = _recorded;
-    _recorded = false;
+    final snap = _pendingSnapshot;
+    _pendingSnapshot = null;
     setState(() => _grab = null);
     if (g is _Draw) {
       final r = g.rect;
@@ -564,8 +624,13 @@ class _BoxEditorState extends State<BoxEditor> {
       _shot.boxes.add(b);
       _s.changed();
       if (b.className == 'person') widget.onNeedMask?.call(b);
-    } else if (wasRecorded) {
+    } else if (snap != null) {
+      if (cancel) {
+        _s.restore(snap);
+        return;
+      }
       _tapCycle = null;
+      _s.commit(snap);
       _s.changed();
       final edited = switch (g) {
         _Move(:final box) => box,
@@ -582,6 +647,7 @@ class _BoxEditorState extends State<BoxEditor> {
   // --- taps ---------------------------------------------------------------
 
   void _tap(TapUpDetails d) {
+    if (_multiGesture || _panZoomActive) return;
     final p = d.localPosition;
     final hits = _hitsAt(p);
     var shown = hits.isEmpty ? null : hits.first;
@@ -669,7 +735,8 @@ class _BoxEditorState extends State<BoxEditor> {
       _shot.boxes.any((b) => line.shareInside(b) > 0.6);
 
   void _longPress(LongPressStartDetails d) {
-    if (_grab != null && _recorded) return;
+    if (_multiGesture || _panZoomActive) return;
+    if (_grab != null && _pendingSnapshot != null) return;
     _grab = null;
     _tapCycle = null;
     final hits = _hitsAt(d.localPosition);
@@ -691,20 +758,23 @@ class _BoxEditorState extends State<BoxEditor> {
     return LayoutBuilder(
       builder: (context, c) {
         _fit(c.biggest);
-        return InteractiveViewer(
-          transformationController: _view,
-          constrained: false,
-          boundaryMargin: const EdgeInsets.all(double.infinity),
-          minScale: _minScale,
-          maxScale: _maxScale,
-          // The viewer pans only with two fingers; one-finger panning is
-          // in [_move].
-          panEnabled: _multi,
-          child: Listener(
-            onPointerDown: _down,
-            onPointerMove: _move,
-            onPointerUp: _up,
-            onPointerCancel: _up,
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _down,
+          onPointerMove: _move,
+          onPointerUp: _up,
+          onPointerCancel: _up,
+          onPointerPanZoomStart: _panZoomStart,
+          onPointerPanZoomEnd: _panZoomEnd,
+          child: InteractiveViewer(
+            transformationController: _view,
+            constrained: false,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            minScale: _minScale,
+            maxScale: _maxScale,
+            // The viewer pans only with two fingers or trackpad pan/zoom;
+            // one-finger panning is in [_move].
+            panEnabled: _multi || _panZoomActive,
             child: GestureDetector(
               onTapUp: _tap,
               onLongPressStart: _longPress,

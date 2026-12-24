@@ -14,8 +14,8 @@ class EditSession extends ChangeNotifier {
   final List<Shot> shots;
   int _index = 0;
   EditBox? _active;
-  final _undo = <_Snapshot>[];
-  final _redo = <_Snapshot>[];
+  final _undo = <EditSnapshot>[];
+  final _redo = <EditSnapshot>[];
 
   /// Snapshots kept per direction; older ones are dropped.
   static const historyLimit = 100;
@@ -45,22 +45,42 @@ class EditSession extends ChangeNotifier {
   bool get canRedo => _redo.isNotEmpty;
 
   /// Saves [shot]'s boxes (defaults to the current one) before a change.
-  void record([Shot? shot]) {
-    _undo.add(_Snapshot.of(shot ?? this.shot));
+  void record([Shot? shot]) => commit(capture(shot));
+
+  /// Captures a snapshot of [shot]'s boxes without mutating undo/redo history.
+  /// Pair with [commit] when a gesture succeeds or [restore] if cancelled.
+  EditSnapshot capture([Shot? shot]) => EditSnapshot._of(shot ?? this.shot);
+
+  /// Records a previously [capture]d pre-edit snapshot onto the undo stack.
+  void commit(EditSnapshot before) {
+    _undo.add(before);
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
+  }
+
+  /// Restores a previously [capture]d snapshot without touching undo/redo
+  /// history, used when an in-progress gesture is cancelled.
+  ///
+  /// Pass `notify: false` when called during widget lifecycle hooks
+  /// (`didUpdateWidget`, `dispose`) or inside an existing listener callback.
+  void restore(EditSnapshot snapshot, {bool notify = true}) {
+    snapshot._restore();
+    if (snapshot._shot == shot && !snapshot._shot.boxes.contains(_active)) {
+      _active = null;
+    }
+    if (notify) notifyListeners();
   }
 
   void undo() => _swap(_undo, _redo);
   void redo() => _swap(_redo, _undo);
 
-  void _swap(List<_Snapshot> from, List<_Snapshot> to) {
+  void _swap(List<EditSnapshot> from, List<EditSnapshot> to) {
     if (from.isEmpty) return;
     final s = from.removeLast();
-    to.add(_Snapshot.of(s.shot));
-    s.restore();
-    _index = shots.indexOf(s.shot);
-    if (!s.shot.boxes.contains(_active)) _active = null;
+    to.add(EditSnapshot._of(s._shot));
+    s._restore();
+    _index = shots.indexOf(s._shot);
+    if (!s._shot.boxes.contains(_active)) _active = null;
     notifyListeners();
   }
 
@@ -149,10 +169,10 @@ class EditSession extends ChangeNotifier {
 }
 
 /// One shot's boxes and their mutable state at one moment.
-class _Snapshot {
-  _Snapshot.of(this.shot)
+class EditSnapshot {
+  EditSnapshot._of(this._shot)
     : _boxes = [
-        for (final b in shot.boxes)
+        for (final b in _shot.boxes)
           (
             b,
             b.rect,
@@ -165,12 +185,12 @@ class _Snapshot {
           ),
       ];
 
-  final Shot shot;
+  final Shot _shot;
   final List<(EditBox, Rect, double, String, bool, int?, RegionMaskData?, bool)>
   _boxes;
 
-  void restore() {
-    shot.boxes = [
+  void _restore() {
+    _shot.boxes = [
       for (final (b, rect, angle, cls, sel, group, mask, useMask) in _boxes)
         b
           ..rect = rect
