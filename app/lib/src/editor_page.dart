@@ -893,6 +893,7 @@ class _EditorPageState extends State<EditorPage> {
       shot: shot ?? _editSession?.shot,
       model: _model,
       info: _info,
+      hasCustomModel: _hasCustomModel,
     );
   }
 

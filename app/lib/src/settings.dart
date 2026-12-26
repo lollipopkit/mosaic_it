@@ -183,10 +183,22 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
+enum _ModelAction { reset, choose }
+
 class _SettingsPageState extends State<SettingsPage> {
   /// The launcher icon; null until read, or where it cannot be changed.
   AppIcon? _icon;
-  bool _working = false;
+  _ModelAction? _activeModelAction;
+
+  bool get _working => _activeModelAction != null;
+
+  void _popThisRoute() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isCurrent) {
+      Navigator.of(context).pop();
+    }
+  }
 
   @override
   void initState() {
@@ -250,164 +262,193 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     return Scaffold(
       appBar: AppBar(title: Text(t.settings)),
-      body: ListView(
-        children: [
-          header(t.appearance),
-          ListTile(
-            leading: const Icon(Icons.palette_outlined),
-            title: Text(t.theme),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const _AppearancePage()),
-            ),
-          ),
-          if (_icon case final icon?)
+      body: AbsorbPointer(
+        absorbing: _working,
+        child: ListView(
+          children: [
+            header(t.appearance),
             ListTile(
-              leading: const Icon(Icons.apps),
-              title: Text(t.appIcon),
-              trailing: AppIconPreview(icon, size: 32),
-              onTap: () => _pickIcon(icon),
-            ),
-          header(t.redaction),
-          ListTile(
-            leading: const Icon(Icons.blur_on),
-            title: Text(t.style),
-            trailing: Text(_styleName(t)),
-            onTap: _pickStyle,
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: Text(t.threshold),
-            trailing: SegmentedTabs<ThresholdPreset>(
-              segments: [
-                for (final (v, label) in [
-                  (ThresholdPreset.low, t.thresholdLow),
-                  (ThresholdPreset.medium, t.thresholdMedium),
-                  (ThresholdPreset.high, t.thresholdHigh),
-                ])
-                  SegmentedTab(value: v, label: label),
-              ],
-              selected: s.threshold,
-              onSelected: (v) => _set((s) => s.threshold = v),
-            ),
-          ),
-          if (widget.classes.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.checklist),
-              title: Text(t.selectedByDefault),
+              leading: const Icon(Icons.palette_outlined),
+              title: Text(t.theme),
               trailing: const Icon(Icons.chevron_right),
-              onTap: _pickClasses,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const _AppearancePage(),
+                ),
+              ),
             ),
-          SwitchListTile(
-            secondary: const Icon(Icons.auto_fix_high_outlined),
-            title: Text(t.adaptivePreselectTitle),
-            subtitle: AdaptivePrefs.instance.learnedCount > 0
-                ? Text(
-                    t.adaptiveLearnedCount(AdaptivePrefs.instance.learnedCount),
-                  )
-                : null,
-            value: s.adaptivePreselect,
-            onChanged: (v) => _set((s) => s.adaptivePreselect = v),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.grid_view_outlined),
-            title: Text(t.tileLargeImages),
-            value: s.tileLarge,
-            onChanged: (v) => _set((s) => s.tileLarge = v),
-          ),
-          if (AdaptivePrefs.instance.learnedCount > 0)
+            if (_icon case final icon?)
+              ListTile(
+                leading: const Icon(Icons.apps),
+                title: Text(t.appIcon),
+                trailing: AppIconPreview(icon, size: 32),
+                onTap: () => _pickIcon(icon),
+              ),
+            header(t.redaction),
             ListTile(
-              leading: const Icon(Icons.restart_alt),
-              title: Text(t.adaptiveReset),
-              onTap: () => _resetAdaptive(t),
+              leading: const Icon(Icons.blur_on),
+              title: Text(t.style),
+              trailing: Text(_styleName(t)),
+              onTap: _pickStyle,
             ),
-          header(t.dataPrivacy),
-          ListTile(
-            leading: const Icon(Icons.flag_outlined),
-            title: Text(t.feedbackTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showFeedbackSheet(
-              context,
-              model: widget.model,
-              info: widget.info,
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: Text(t.threshold),
+              trailing: SegmentedTabs<ThresholdPreset>(
+                segments: [
+                  for (final (v, label) in [
+                    (ThresholdPreset.low, t.thresholdLow),
+                    (ThresholdPreset.medium, t.thresholdMedium),
+                    (ThresholdPreset.high, t.thresholdHigh),
+                  ])
+                    SegmentedTab(value: v, label: label),
+                ],
+                selected: s.threshold,
+                onSelected: (v) => _set((s) => s.threshold = v),
+              ),
             ),
-          ),
-          header(t.model),
-          if (widget.info case final i?)
+            if (widget.classes.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.checklist),
+                title: Text(t.selectedByDefault),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _pickClasses,
+              ),
+            SwitchListTile(
+              secondary: const Icon(Icons.auto_fix_high_outlined),
+              title: Text(t.adaptivePreselectTitle),
+              subtitle: AdaptivePrefs.instance.learnedCount > 0
+                  ? Text(
+                      t.adaptiveLearnedCount(
+                        AdaptivePrefs.instance.learnedCount,
+                      ),
+                    )
+                  : null,
+              value: s.adaptivePreselect,
+              onChanged: (v) => _set((s) => s.adaptivePreselect = v),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.grid_view_outlined),
+              title: Text(t.tileLargeImages),
+              value: s.tileLarge,
+              onChanged: (v) => _set((s) => s.tileLarge = v),
+            ),
+            if (AdaptivePrefs.instance.learnedCount > 0)
+              ListTile(
+                leading: const Icon(Icons.restart_alt),
+                title: Text(t.adaptiveReset),
+                onTap: () => _resetAdaptive(t),
+              ),
+            header(t.dataPrivacy),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: Text(t.feedbackTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showFeedbackSheet(
+                context,
+                model: widget.model,
+                info: widget.info,
+                hasCustomModel: widget.hasCustomModel,
+              ),
+            ),
+            header(t.model),
+            if (widget.info case final i?)
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(
+                  widget.hasCustomModel
+                      ? t.customModel
+                      : t.introBundledModelBody(ModelStore.bundledModelVersion),
+                ),
+                subtitle: Text(
+                  '${i.backend} · ${t.modelClassCount(i.classes.length)}',
+                ),
+              ),
+            if (widget.hasCustomModel && widget.onResetModel != null)
+              ListTile(
+                leading: const Icon(Icons.restore),
+                title: Text(t.resetBundledModel),
+                trailing: _activeModelAction == _ModelAction.reset
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                enabled: !_working,
+                onTap: () async {
+                  if (_working) return;
+                  setState(() => _activeModelAction = _ModelAction.reset);
+                  try {
+                    await widget.onResetModel!();
+                    _popThisRoute();
+                  } finally {
+                    if (mounted) setState(() => _activeModelAction = null);
+                  }
+                },
+              ),
+            if (widget.onChooseModel case final choose?)
+              ListTile(
+                leading: const Icon(Icons.memory),
+                title: Text(t.importModel),
+                subtitle: Text(t.advanced),
+                trailing: _activeModelAction == _ModelAction.choose
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                enabled: !_working,
+                onTap: () async {
+                  if (_working) return;
+                  setState(() => _activeModelAction = _ModelAction.choose);
+                  try {
+                    final changed = await choose();
+                    if (changed) _popThisRoute();
+                  } finally {
+                    if (mounted) setState(() => _activeModelAction = null);
+                  }
+                },
+              ),
+            header(t.about),
+            ListTile(
+              leading: const Icon(Icons.wifi_off_rounded),
+              title: Text(t.introOfflineTitle),
+              subtitle: Text(platformNoNetPermBody(t)),
+            ),
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: Text(
-                widget.hasCustomModel
-                    ? t.customModel
-                    : t.introBundledModelBody(ModelStore.bundledModelVersion),
-              ),
-              subtitle: Text(
-                '${i.backend} · ${t.modelClassCount(i.classes.length)}',
+              title: Text(t.reviewIntro),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (ctx) => MosaicIntroPage(
+                    onDone: () {
+                      if (!ctx.mounted) return;
+                      final route = ModalRoute.of(ctx);
+                      if (route != null && route.isCurrent) {
+                        Navigator.of(ctx).pop();
+                      }
+                    },
+                  ),
+                ),
               ),
             ),
-          if (widget.hasCustomModel && widget.onResetModel != null)
             ListTile(
-              leading: const Icon(Icons.restore),
-              title: Text(t.resetBundledModel),
-              enabled: !_working,
-              onTap: () async {
-                if (_working) return;
-                setState(() => _working = true);
-                try {
-                  await widget.onResetModel!();
-                  if (context.mounted) Navigator.of(context).pop();
-                } finally {
-                  if (mounted) setState(() => _working = false);
-                }
-              },
+              leading: const Icon(Icons.code),
+              title: Text(t.openSource),
+              subtitle: const Text(mosaicRepoDisplay),
+              trailing: const Icon(Icons.north_east, size: 18),
+              onTap: () => openExternalUrl(mosaicRepoUrl),
             ),
-          if (widget.onChooseModel case final choose?)
             ListTile(
-              leading: const Icon(Icons.memory),
-              title: Text(t.importModel),
-              subtitle: Text(t.advanced),
-              enabled: !_working,
-              onTap: () async {
-                if (_working) return;
-                setState(() => _working = true);
-                try {
-                  final changed = await choose();
-                  if (changed && context.mounted) Navigator.of(context).pop();
-                } finally {
-                  if (mounted) setState(() => _working = false);
-                }
-              },
+              leading: const Icon(Icons.description_outlined),
+              title: Text(t.licenses),
+              onTap: () => showLicensePage(context: context),
             ),
-          header(t.about),
-          ListTile(
-            leading: const Icon(Icons.wifi_off_rounded),
-            title: Text(t.introOfflineTitle),
-            subtitle: Text(platformNoNetPermBody(t)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: Text(t.reviewIntro),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (ctx) =>
-                    MosaicIntroPage(onDone: () => Navigator.of(ctx).pop()),
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.code),
-            title: Text(t.openSource),
-            subtitle: const Text(mosaicRepoDisplay),
-            trailing: const Icon(Icons.north_east, size: 18),
-            onTap: () => openExternalUrl(mosaicRepoUrl),
-          ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: Text(t.licenses),
-            onTap: () => showLicensePage(context: context),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

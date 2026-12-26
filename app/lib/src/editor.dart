@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
@@ -12,6 +13,35 @@ import 'edit_session.dart';
 import 'l10n.dart';
 import 'rust/api.dart';
 
+/// Converts straight RGBA bytes into premultiplied RGBA as required by
+/// [ui.PixelFormat.rgba8888]. Avoids copying when every pixel is fully opaque
+/// or transparent (the common case for rectangular redactions).
+Uint8List premultiplyRgba(Uint8List straight) {
+  var hasPartial = false;
+  for (var i = 3; i < straight.length; i += 4) {
+    final a = straight[i];
+    if (a != 0 && a != 255) {
+      hasPartial = true;
+      break;
+    }
+  }
+  if (!hasPartial) return straight;
+  final out = Uint8List.fromList(straight);
+  for (var i = 0; i + 3 < out.length; i += 4) {
+    final a = out[i + 3];
+    if (a == 0) {
+      out[i] = 0;
+      out[i + 1] = 0;
+      out[i + 2] = 0;
+    } else if (a < 255) {
+      out[i] = (out[i] * a + 127) ~/ 255;
+      out[i + 1] = (out[i + 1] * a + 127) ~/ 255;
+      out[i + 2] = (out[i + 2] * a + 127) ~/ 255;
+    }
+  }
+  return out;
+}
+
 /// [patches] as images where they go, in image pixels.
 Future<List<(Rect, ui.Image)>> decodePatches(List<PreviewPatch> patches) =>
     Future.wait(
@@ -20,7 +50,7 @@ Future<List<(Rect, ui.Image)>> decodePatches(List<PreviewPatch> patches) =>
           .map((p) async {
             final done = Completer<ui.Image>();
             ui.decodeImageFromPixels(
-              p.rgba,
+              premultiplyRgba(p.rgba),
               p.width,
               p.height,
               ui.PixelFormat.rgba8888,
@@ -881,7 +911,7 @@ class _BoxPainter extends CustomPainter {
         im,
         Offset.zero & Size(im.width.toDouble(), im.height.toDouble()),
         r,
-        Paint()..filterQuality = FilterQuality.none,
+        Paint()..filterQuality = FilterQuality.medium,
       );
     }
     // Paint unselected dashed suggestions underneath selected solid borders so

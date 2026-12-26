@@ -508,7 +508,7 @@ class _CropPainter extends CustomPainter {
         im,
         Offset.zero & Size(im.width.toDouble(), im.height.toDouble()),
         p,
-        Paint()..filterQuality = FilterQuality.none,
+        Paint()..filterQuality = FilterQuality.medium,
       );
     }
     if (area.angle.abs() >= 1e-4) {

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:fl_lib/fl_lib.dart' show ResizableSheet, SheetGrip;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unseen/l10n/app_localizations.dart';
 import 'package:unseen/main.dart';
+import 'package:unseen/src/adaptive_prefs.dart';
 import 'package:unseen/src/app_icon.dart';
 import 'package:unseen/src/rust/api.dart';
 import 'package:unseen/src/settings.dart';
@@ -176,6 +179,182 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheetFinder, findsNothing);
       expect(picked, isNull);
+    },
+  );
+
+  testWidgets(
+    'resetting bundled model while navigating back never pops root route',
+    (tester) async {
+      AdaptivePrefs.instance.loadFromJson('{}');
+      final settings = AppSettings(
+        fillStyle: FillStyle.solid,
+        fillColor: 0x000000,
+      );
+      final resetCompleter = Completer<void>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsPage(
+                        settings: settings,
+                        hasCustomModel: true,
+                        onResetModel: () => resetCompleter.future,
+                      ),
+                    ),
+                  ),
+                  child: const Text('root-home'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('root-home'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+
+      // Scroll to reveal the model section, tap reset, verify spinner appears.
+      final resetFinder = find.byIcon(Icons.restore);
+      await tester.scrollUntilVisible(resetFinder, 300);
+      await tester.ensureVisible(resetFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(resetFinder);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      // User navigates back mid-load while SettingsPage is still transitioning (mounted).
+      await tester.tap(find.byType(BackButton));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Async reset finishes mid-transition: must NOT pop the underlying root route.
+      resetCompleter.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.text('root-home'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'resetting bundled model auto-pops SettingsPage when user stays on page',
+    (tester) async {
+      AdaptivePrefs.instance.loadFromJson('{}');
+      final settings = AppSettings(
+        fillStyle: FillStyle.solid,
+        fillColor: 0x000000,
+      );
+      final resetCompleter = Completer<void>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsPage(
+                        settings: settings,
+                        hasCustomModel: true,
+                        onResetModel: () => resetCompleter.future,
+                      ),
+                    ),
+                  ),
+                  child: const Text('root-home'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('root-home'));
+      await tester.pumpAndSettle();
+
+      final resetFinder = find.byIcon(Icons.restore);
+      await tester.scrollUntilVisible(resetFinder, 300);
+      await tester.ensureVisible(resetFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(resetFinder);
+      await tester.pump();
+
+      resetCompleter.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.text('root-home'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'importing custom model while navigating back never pops root route',
+    (tester) async {
+      AdaptivePrefs.instance.loadFromJson('{}');
+      final settings = AppSettings(
+        fillStyle: FillStyle.solid,
+        fillColor: 0x000000,
+      );
+      final chooseCompleter = Completer<bool>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsPage(
+                        settings: settings,
+                        onChooseModel: () => chooseCompleter.future,
+                      ),
+                    ),
+                  ),
+                  child: const Text('root-home'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('root-home'));
+      await tester.pumpAndSettle();
+
+      final importFinder = find.byIcon(Icons.memory);
+      await tester.scrollUntilVisible(importFinder, 300);
+      await tester.ensureVisible(importFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(importFinder);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      chooseCompleter.complete(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.text('root-home'), findsOneWidget);
     },
   );
 }

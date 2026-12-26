@@ -14,6 +14,7 @@ import 'boxes.dart';
 import 'editor.dart';
 import 'feedback.dart';
 import 'intro_page.dart';
+import 'model_store.dart';
 import 'platform_bridge.dart';
 import 'rust/api.dart';
 import 'store.dart';
@@ -29,6 +30,7 @@ Future<bool?> showFeedbackSheet(
   Shot? shot,
   Session? model,
   ModelInfo? info,
+  bool? hasCustomModel,
   Future<bool> Function(Uri uri)? launchUri,
   bool? showFirstTimeBrowserNotice,
   Future<void> Function()? onBrowserNoticeSeen,
@@ -39,6 +41,7 @@ Future<bool?> showFeedbackSheet(
     initialShot: shot,
     model: model,
     info: info,
+    hasCustomModel: hasCustomModel,
     launchUri: launchUri,
     showFirstTimeBrowserNotice: showFirstTimeBrowserNotice,
     onBrowserNoticeSeen: onBrowserNoticeSeen,
@@ -50,6 +53,7 @@ class _FeedbackSheet extends StatefulWidget {
     required this.initialShot,
     required this.model,
     required this.info,
+    required this.hasCustomModel,
     required this.launchUri,
     required this.showFirstTimeBrowserNotice,
     required this.onBrowserNoticeSeen,
@@ -58,6 +62,7 @@ class _FeedbackSheet extends StatefulWidget {
   final Shot? initialShot;
   final Session? model;
   final ModelInfo? info;
+  final bool? hasCustomModel;
   final Future<bool> Function(Uri uri)? launchUri;
   final bool? showFirstTimeBrowserNotice;
   final Future<void> Function()? onBrowserNoticeSeen;
@@ -184,20 +189,38 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
 
   Future<String> _resolveModelId() async {
     final model = widget.model;
-    if (model != null) {
+    final domain = widget.info?.domain;
+    if (model == null) {
+      return formatFeedbackModelId(domain: domain);
+    }
+    var isCustom = widget.hasCustomModel;
+    if (isCustom == null) {
       try {
-        final hashes = await model.hashes();
-        final shortHash = hashes.model.substring(
-          0,
-          math.min(16, hashes.model.length),
-        );
-        final domain = widget.info?.domain;
-        return domain == null ? shortHash : '$domain@$shortHash';
+        isCustom = await ModelStore.hasCustomModel();
       } catch (_) {
-        return widget.info?.domain ?? 'unknown';
+        isCustom = false;
       }
     }
-    return widget.info?.domain ?? 'none';
+    String version;
+    if (isCustom) {
+      version = 'custom';
+    } else {
+      try {
+        version = await ModelStore.resolveBundledVersion();
+      } catch (_) {
+        version = ModelStore.bundledModelVersion;
+      }
+    }
+    try {
+      final hashes = await model.hashes();
+      return formatFeedbackModelId(
+        version: version,
+        domain: domain,
+        modelHash: hashes.model,
+      );
+    } catch (_) {
+      return formatFeedbackModelId(version: version, domain: domain);
+    }
   }
 
   Future<(Uint8List, Size)> _renderFeedbackJpeg({
@@ -319,7 +342,10 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
         await _markBrowserNoticeSeen();
         if (!mounted) return;
       }
-      Navigator.pop(context, true);
+      final route = ModalRoute.of(context);
+      if (route != null && route.isCurrent) {
+        Navigator.of(context).pop(true);
+      }
     } catch (e) {
       final msg = e is PlatformException && (e.message?.isNotEmpty ?? false)
           ? e.message!

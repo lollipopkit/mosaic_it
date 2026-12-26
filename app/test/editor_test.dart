@@ -1080,4 +1080,21 @@ void main() {
       expect(session.detectedPaths, [png.path]);
     },
   );
+
+  test(
+    'premultiplyRgba converts straight partial alpha and skips binary masks',
+    () {
+      final binary = Uint8List.fromList([200, 100, 50, 255, 0, 0, 0, 0]);
+      expect(identical(premultiplyRgba(binary), binary), isTrue);
+
+      final straight = Uint8List.fromList([
+        255, 128, 64, 128, // partial alpha -> premultiplied
+        200, 100, 50, 0, // zero alpha -> cleared RGB
+        200, 100, 50, 255, // opaque -> unchanged
+      ]);
+      final premul = premultiplyRgba(straight);
+      expect(identical(premul, straight), isFalse);
+      expect(premul, [128, 64, 32, 128, 0, 0, 0, 0, 200, 100, 50, 255]);
+    },
+  );
 }
