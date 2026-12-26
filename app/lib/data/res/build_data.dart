@@ -3,5 +3,5 @@
 
 abstract class BuildData {
   static const String name = "MosaicIt";
-  static const int build = 49;
+  static const int build = 51;
 }
