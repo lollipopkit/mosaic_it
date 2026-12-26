@@ -70,6 +70,40 @@ void main() {
     ]);
   }
 
+  test(
+    'formatFeedbackModelId includes model version, domain, and short hash',
+    () {
+      expect(
+        formatFeedbackModelId(
+          version: '0.10.0',
+          domain: 'ui_screenshot',
+          modelHash: '8840d7c21f64b867abcdef1234567890',
+        ),
+        '0.10.0/ui_screenshot@8840d7c21f64b867',
+      );
+      expect(
+        formatFeedbackModelId(
+          version: 'custom',
+          domain: 'ui_screenshot',
+          modelHash: '8260a48dfc8c9859',
+        ),
+        'custom/ui_screenshot@8260a48dfc8c9859',
+      );
+      expect(
+        formatFeedbackModelId(
+          version: '0.10.0',
+          modelHash: 'abcdef0123456789ff',
+        ),
+        '0.10.0@abcdef0123456789',
+      );
+      expect(
+        formatFeedbackModelId(version: '0.10.0', domain: 'ui_screenshot'),
+        '0.10.0/ui_screenshot',
+      );
+      expect(formatFeedbackModelId(), 'none');
+    },
+  );
+
   test('FeedbackDraft separates personal preference from confirmed FP and scales bboxes', () {
     final shot = sampleShot();
     final draft = FeedbackDraft(shot: shot);

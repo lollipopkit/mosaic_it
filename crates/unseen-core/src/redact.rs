@@ -102,6 +102,10 @@ struct RegionGeom {
     mask: Option<RegionMask>,
     /// Mask dilated further by [`RING`] in mask cells, for `O(1)` silhouette-ring checks.
     ring_mask: Option<RegionMask>,
+    /// Anti-aliasing smoothstep band width in mask-alpha units (`[0.5 - aa_band, 0.5]`),
+    /// calibrated to ~1.5 screen pixels so silhouette edges stay crisp and stair-step-free
+    /// while keeping every `contains_px` interior pixel 100% opaque.
+    aa_band: f32,
 }
 
 impl RegionGeom {
@@ -133,6 +137,7 @@ impl RegionGeom {
                 axis_aligned: true,
                 mask: None,
                 ring_mask: None,
+                aa_band: 0.0,
             }
         } else {
             let padded = obb.padded(pad);
@@ -154,6 +159,7 @@ impl RegionGeom {
                     axis_aligned: false,
                     mask: None,
                     ring_mask: None,
+                    aa_band: 0.0,
                 };
             }
             let (cx, cy) = padded.center();
@@ -179,6 +185,7 @@ impl RegionGeom {
                 axis_aligned: false,
                 mask: None,
                 ring_mask: None,
+                aa_band: 0.0,
             }
         };
         if let Some(m) = &region.mask
@@ -203,6 +210,9 @@ impl RegionGeom {
             };
             let ring_rx = ((RING as f32 * m.width() as f32) / orig_bw).ceil().clamp(1.0, 16.0) as u32;
             let ring_ry = ((RING as f32 * m.height() as f32) / orig_bh).ceil().clamp(1.0, 16.0) as u32;
+            let du = m.width() as f32 / orig_bw;
+            let dv = m.height() as f32 / orig_bh;
+            g.aa_band = (0.45 * (du * dv).sqrt()).clamp(0.03, 0.35);
             g.ring_mask = Some(eff.dilated_xy(ring_rx, ring_ry));
             g.mask = Some(eff);
         }
@@ -231,41 +241,68 @@ impl RegionGeom {
         }
     }
 
+    /// Projects image pixel `(x, y)` into normalised local mask coordinates
+    /// `(u, v) in [0, 1]^2` if it falls within the padded OBB bounds.
     #[inline]
-    fn contains_px(&self, x: u32, y: u32) -> bool {
+    fn mask_uv(&self, x: u32, y: u32) -> Option<(f32, f32)> {
         if self.axis_aligned {
             if !(x >= self.aabb[0] && x < self.aabb[2] && y >= self.aabb[1] && y < self.aabb[3]) {
-                return false;
+                return None;
             }
-            if let Some(m) = &self.mask {
-                let (ox, oy) = self.orig_local(x, y);
-                let lim_x = self.orig_hw + self.pad.max(0.0);
-                let lim_y = self.orig_hh + self.pad.max(0.0);
-                if ox.abs() > lim_x || oy.abs() > lim_y {
-                    return false;
-                }
-                let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
-                let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
-                return m.contains_uv(u, v);
+        } else {
+            let (lx, ly) = self.local(x, y);
+            if lx.abs() > self.hw || ly.abs() > self.hh {
+                return None;
             }
-            return true;
+        }
+        let (ox, oy) = self.orig_local(x, y);
+        let lim_x = self.orig_hw + self.pad.max(0.0);
+        let lim_y = self.orig_hh + self.pad.max(0.0);
+        if ox.abs() > lim_x || oy.abs() > lim_y {
+            return None;
+        }
+        let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
+        let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
+        Some((u, v))
+    }
+
+    /// Anti-aliased coverage in `[0.0, 1.0]` for image pixel `(x, y)`.
+    ///
+    /// For ordinary (unmasked) boxes this is binary `0.0` or `1.0`. For
+    /// contour-masked regions, every interior pixel (`contains_px == true`,
+    /// `sample_uv >= 0.5`) returns `1.0` (100% opaque, zero source bleed),
+    /// while a ~1.5-pixel screen-space band just outside the safety halo ramps
+    /// smoothly via cubic Hermite `smoothstep` to eliminate jagged edges.
+    #[inline]
+    fn coverage_px(&self, x: u32, y: u32) -> f32 {
+        let Some(m) = &self.mask else {
+            return if self.contains_px(x, y) { 1.0 } else { 0.0 };
+        };
+        let Some((u, v)) = self.mask_uv(x, y) else {
+            return 0.0;
+        };
+        let val = m.sample_uv(u, v);
+        if val >= 0.5 {
+            return 1.0;
+        }
+        let lo = 0.5 - self.aa_band;
+        if val <= lo {
+            return 0.0;
+        }
+        let t = (val - lo) / self.aa_band;
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    #[inline]
+    fn contains_px(&self, x: u32, y: u32) -> bool {
+        if let Some(m) = &self.mask {
+            return self.mask_uv(x, y).is_some_and(|(u, v)| m.contains_uv(u, v));
+        }
+        if self.axis_aligned {
+            return x >= self.aabb[0] && x < self.aabb[2] && y >= self.aabb[1] && y < self.aabb[3];
         }
         let (lx, ly) = self.local(x, y);
-        if lx.abs() > self.hw || ly.abs() > self.hh {
-            return false;
-        }
-        if let Some(m) = &self.mask {
-            let (ox, oy) = self.orig_local(x, y);
-            let lim_x = self.orig_hw + self.pad.max(0.0);
-            let lim_y = self.orig_hh + self.pad.max(0.0);
-            if ox.abs() > lim_x || oy.abs() > lim_y {
-                return false;
-            }
-            let u = ((ox + self.orig_hw) / (2.0 * self.orig_hw)).clamp(0.0, 1.0);
-            let v = ((oy + self.orig_hh) / (2.0 * self.orig_hh)).clamp(0.0, 1.0);
-            return m.contains_uv(u, v);
-        }
-        true
+        lx.abs() <= self.hw && ly.abs() <= self.hh
     }
 
     #[inline]
@@ -398,8 +435,15 @@ impl Canvas for RgbImage {
         for y in y0..y1 {
             let row = &mut buf[y as usize * stride..][x0 as usize * 3..x1 as usize * 3];
             for (x, p) in (x0..).zip(row.as_chunks_mut::<3>().0) {
-                if g.contains_px(x, y) {
+                let alpha = g.coverage_px(x, y);
+                if alpha >= 1.0 {
                     *p = f(x, y).0;
+                } else if alpha > 0.0 {
+                    let fg = f(x, y).0;
+                    let inv = 1.0 - alpha;
+                    for c in 0..3 {
+                        p[c] = (fg[c] as f32 * alpha + p[c] as f32 * inv + 0.5) as u8;
+                    }
                 }
             }
         }
@@ -407,7 +451,7 @@ impl Canvas for RgbImage {
 }
 
 /// Each box's AABB rectangle and the RGBA pixels drawn there (alpha 0 outside a
-/// rotated box), in drawing order.
+/// rotated or contour-masked box, anti-aliased along contour edges), in drawing order.
 #[derive(Default)]
 struct Fills(Vec<([u32; 4], Vec<u8>)>);
 
@@ -417,9 +461,11 @@ impl Canvas for Fills {
         let mut px = Vec::with_capacity(((x1 - x0) * (y1 - y0) * 4) as usize);
         for y in y0..y1 {
             for x in x0..x1 {
-                if g.contains_px(x, y) {
+                let alpha = g.coverage_px(x, y);
+                if alpha > 0.0 {
                     let [r, g_c, b] = f(x, y).0;
-                    px.extend_from_slice(&[r, g_c, b, 255]);
+                    let a = (alpha * 255.0 + 0.5).clamp(1.0, 255.0) as u8;
+                    px.extend_from_slice(&[r, g_c, b, a]);
                 } else {
                     px.extend_from_slice(&[0, 0, 0, 0]);
                 }
@@ -536,8 +582,18 @@ fn blit(dst: &mut [u8], dr: [u32; 4], src: &[u8], sr: [u32; 4]) {
         for px in 0..(x1 - x0) as usize {
             let d = d_row + px * 4;
             let s = s_row + px * 4;
-            if src[s + 3] != 0 && dst[d + 3] != 0 {
-                dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+            let sa = src[s + 3];
+            let da = dst[d + 3];
+            if sa != 0 && da != 0 {
+                if sa == 255 {
+                    dst[d..d + 3].copy_from_slice(&src[s..s + 3]);
+                } else {
+                    let a = sa as f32 / 255.0;
+                    let inv = 1.0 - a;
+                    for c in 0..3 {
+                        dst[d + c] = (src[s + c] as f32 * a + dst[d + c] as f32 * inv + 0.5) as u8;
+                    }
+                }
             }
         }
     }
@@ -1180,13 +1236,26 @@ mod tests {
         assert_ne!(*out_a.get_pixel(48, 48), Rgb([250, 20, 20]));
         assert_eq!(out_a.get_pixel(48, 48), out_b.get_pixel(48, 48));
 
-        // Preview patch has alpha=0 at corners and alpha=255 at centre.
+        // Preview patch has alpha=0 at corners, alpha=255 at centre, and smooth AA alpha along boundary.
         let patches = redaction_patches_masked(&src_a, &[item], 0.0, style);
         assert_eq!(patches.len(), 1);
         let p = &patches[0];
         let pw = (p.rect[2] - p.rect[0]) as usize;
         assert_eq!(p.rgba[3], 0); // top-left corner transparent
         assert_eq!(p.rgba[(32 * pw + 32) * 4 + 3], 255); // centre opaque
+        assert!(
+            p.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0 && px[3] < 255),
+            "expected anti-aliased edge pixels in preview patch"
+        );
+        // Every pixel inside contains_px must remain 100% opaque (zero source bleed).
+        for y in p.rect[1]..p.rect[3] {
+            for x in p.rect[0]..p.rect[2] {
+                if g.contains_px(x, y) {
+                    let idx = ((y - p.rect[1]) as usize * pw + (x - p.rect[0]) as usize) * 4;
+                    assert_eq!(p.rgba[idx + 3], 255);
+                }
+            }
+        }
     }
 
     #[test]

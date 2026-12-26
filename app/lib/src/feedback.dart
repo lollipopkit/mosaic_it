@@ -11,6 +11,30 @@ import 'boxes.dart';
 /// App version included in feedback payloads (generated via `app/tool/bump-version.sh`).
 const feedbackAppVersion = '1.0.${BuildData.build}+${BuildData.build}';
 
+/// Formats the `model_id` field for `unseen.feedback.v1` so every report
+/// identifies both the model version (`0.10.0` or `custom`) and its content
+/// hash, e.g. `0.10.0/ui_screenshot@8840d7c21f64b867`.
+String formatFeedbackModelId({
+  String? version,
+  String? domain,
+  String? modelHash,
+}) {
+  final v = version?.trim();
+  final d = domain?.trim();
+  final h = modelHash?.trim();
+  final shortHash = (h != null && h.isNotEmpty)
+      ? h.substring(0, math.min(16, h.length))
+      : null;
+  final prefix = [
+    if (v != null && v.isNotEmpty) v,
+    if (d != null && d.isNotEmpty) d,
+  ].join('/');
+  if (shortHash != null) {
+    return prefix.isEmpty ? shortHash : '$prefix@$shortHash';
+  }
+  return prefix.isEmpty ? 'none' : prefix;
+}
+
 /// Web feedback page opened in the system browser (the app itself never makes
 /// network requests). Annotations and optional redacted JPEG bytes are passed
 /// via the URL `#fragment`, which never hits HTTP GET logs.

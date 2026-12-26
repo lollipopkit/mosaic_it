@@ -19,15 +19,19 @@ use crate::{Backend, Error, Obb, Result};
 
 /// Input resolution expected by the bundled selfie segmentation model.
 pub const SEG_INPUT_SIZE: usize = 256;
-/// Stored mask resolution (128x128 = 16 KB per person: crisp edges, light FFI).
-pub const MASK_SIZE: u32 = 128;
+/// Stored mask resolution (matches segmenter native 256x256 output for smooth
+/// anti-aliased contours without premature downsampling).
+pub const MASK_SIZE: u32 = 256;
 /// Fractional margin added to each side of a `person` box when cropping for
 /// segmentation so the network sees surrounding background context.
 const CONTEXT_MARGIN: f32 = 0.15;
 /// Foreground probability threshold (slightly below 0.5 for privacy safety).
 const FG_THRESHOLD: f32 = 0.45;
 /// Morphological safety halo in [`MASK_SIZE`] pixels (~2.3% of box size).
-const SAFETY_DILATE: u32 = 3;
+const SAFETY_DILATE: u32 = 6;
+/// Gaussian smoothing sigma (in mask cells) applied after circular safety
+/// dilation to eliminate discrete grid stair-steps before bilinear AA rendering.
+const EDGE_SMOOTH_SIGMA: f32 = 1.6;
 /// If the segmented silhouette covers less than 8% or more than 98% of the box,
 /// fall back cleanly to the full OBB rectangle (never under-redact a person).
 const MIN_COVERAGE: f32 = 0.08;
@@ -70,16 +74,35 @@ impl RegionMask {
         self.data
     }
 
+    /// Bilinearly sampled silhouette alpha in `[0.0, 1.0]` at normalised local
+    /// coordinate `(u, v)` in `[0, 1] x [0, 1]`.
+    #[inline]
+    pub fn sample_uv(&self, u: f32, v: f32) -> f32 {
+        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+            return 0.0;
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let xc = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
+        let yc = (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
+        let x0 = xc.floor() as usize;
+        let y0 = yc.floor() as usize;
+        let x1 = (x0 + 1).min(w - 1);
+        let y1 = (y0 + 1).min(h - 1);
+        let fx = xc - x0 as f32;
+        let fy = yc - y0 as f32;
+        let p00 = self.data[y0 * w + x0] as f32;
+        let p10 = self.data[y0 * w + x1] as f32;
+        let p01 = self.data[y1 * w + x0] as f32;
+        let p11 = self.data[y1 * w + x1] as f32;
+        let val = p00 * (1.0 - fx) * (1.0 - fy) + p10 * fx * (1.0 - fy) + p01 * (1.0 - fx) * fy + p11 * fx * fy;
+        (val / 255.0).clamp(0.0, 1.0)
+    }
+
     /// Whether normalised local coordinate `(u, v)` in `[0, 1] x [0, 1]` falls
-    /// inside the silhouette mask.
+    /// inside the silhouette mask (`sample_uv >= 0.5`).
     #[inline]
     pub fn contains_uv(&self, u: f32, v: f32) -> bool {
-        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
-            return false;
-        }
-        let x = ((u * self.width as f32).floor() as usize).min(self.width as usize - 1);
-        let y = ((v * self.height as f32).floor() as usize).min(self.height as usize - 1);
-        self.data[y * self.width as usize + x] >= 128
+        self.sample_uv(u, v) >= 0.5
     }
 
     /// Tight normalised bounding box `[u0, v0, u1, v1]` of foreground cells in
@@ -163,8 +186,10 @@ impl RegionMask {
         }
     }
 
-    /// Fast `O(width * height)` separable rectangular dilation with independent
-    /// horizontal (`rx`) and vertical (`ry`) radii in mask cells.
+    /// Fast `O(width * height)` separable grayscale dilation (sliding-window
+    /// maximum via monotonic deque) with independent horizontal (`rx`) and
+    /// vertical (`ry`) radii in mask cells. Preserves smooth alpha edges while
+    /// producing exact binary results on `0/255` masks.
     pub fn dilated_xy(&self, rx: u32, ry: u32) -> Self {
         if rx == 0 && ry == 0 {
             return self.clone();
@@ -173,35 +198,43 @@ impl RegionMask {
         let rx = (rx as usize).min(w);
         let ry = (ry as usize).min(h);
 
-        // Pass 1: horizontal 1D sliding window sum.
-        let mut horiz = vec![0u8; w * h];
-        if rx == 0 {
-            for (dst, &src) in horiz.iter_mut().zip(self.data.iter()) {
-                *dst = if src >= 128 { 255 } else { 0 };
-            }
+        let mut deque: VecDeque<(usize, u8)> = VecDeque::with_capacity(w.max(h));
+
+        // Pass 1: horizontal 1D sliding window maximum.
+        let horiz = if rx == 0 {
+            self.data.clone()
         } else {
+            let mut buf = vec![0u8; w * h];
             for y in 0..h {
                 let row = y * w;
-                let mut count = 0usize;
+                deque.clear();
                 let init_hi = rx.min(w - 1);
                 for x in 0..=init_hi {
-                    if self.data[row + x] >= 128 {
-                        count += 1;
+                    let v = self.data[row + x];
+                    while deque.back().is_some_and(|&(_, bv)| bv <= v) {
+                        deque.pop_back();
                     }
+                    deque.push_back((x, v));
                 }
                 for x in 0..w {
-                    if count > 0 {
-                        horiz[row + x] = 255;
+                    if let Some(&(idx, _)) = deque.front()
+                        && idx + rx < x
+                    {
+                        deque.pop_front();
                     }
-                    if x >= rx && self.data[row + x - rx] >= 128 {
-                        count -= 1;
-                    }
-                    if x + rx + 1 < w && self.data[row + x + rx + 1] >= 128 {
-                        count += 1;
+                    buf[row + x] = deque.front().map_or(0, |&(_, v)| v);
+                    let next = x + rx + 1;
+                    if next < w {
+                        let v = self.data[row + next];
+                        while deque.back().is_some_and(|&(_, bv)| bv <= v) {
+                            deque.pop_back();
+                        }
+                        deque.push_back((next, v));
                     }
                 }
             }
-        }
+            buf
+        };
 
         if ry == 0 {
             return Self {
@@ -211,25 +244,32 @@ impl RegionMask {
             };
         }
 
-        // Pass 2: vertical 1D sliding window sum.
+        // Pass 2: vertical 1D sliding window maximum.
         let mut out = vec![0u8; w * h];
         for x in 0..w {
-            let mut count = 0usize;
+            deque.clear();
             let init_hi = ry.min(h - 1);
             for y in 0..=init_hi {
-                if horiz[y * w + x] >= 128 {
-                    count += 1;
+                let v = horiz[y * w + x];
+                while deque.back().is_some_and(|&(_, bv)| bv <= v) {
+                    deque.pop_back();
                 }
+                deque.push_back((y, v));
             }
             for y in 0..h {
-                if count > 0 {
-                    out[y * w + x] = 255;
+                if let Some(&(idx, _)) = deque.front()
+                    && idx + ry < y
+                {
+                    deque.pop_front();
                 }
-                if y >= ry && horiz[(y - ry) * w + x] >= 128 {
-                    count -= 1;
-                }
-                if y + ry + 1 < h && horiz[(y + ry + 1) * w + x] >= 128 {
-                    count += 1;
+                out[y * w + x] = deque.front().map_or(0, |&(_, v)| v);
+                let next = y + ry + 1;
+                if next < h {
+                    let v = horiz[next * w + x];
+                    while deque.back().is_some_and(|&(_, bv)| bv <= v) {
+                        deque.pop_back();
+                    }
+                    deque.push_back((next, v));
                 }
             }
         }
@@ -240,42 +280,57 @@ impl RegionMask {
         }
     }
 
-    /// Returns a copy dilated by a circular disk of `radius` cells (uses fast
-    /// separable dilation for large radii).
+    /// Returns a copy dilated by an exact Euclidean circular disk of `radius`
+    /// cells in `O(width * height)` via separable 1D parabolic distance transform.
     pub fn dilated(&self, radius: u32) -> Self {
         if radius == 0 {
             return self.clone();
         }
-        if radius > 4 {
-            return self.dilated_xy(radius, radius);
-        }
-        let (w, h) = (self.width as i64, self.height as i64);
-        let r = radius as i64;
-        let r2 = r * r;
-        let mut offsets = Vec::new();
-        for dy in -r..=r {
-            for dx in -r..=r {
-                if dx * dx + dy * dy <= r2 {
-                    offsets.push((dx, dy));
-                }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let inf = (w as f32).powi(2) + (h as f32).powi(2) + 1.0;
+        let mut dist = vec![inf; w * h];
+        let mut any_fg = false;
+        for (d, &v) in dist.iter_mut().zip(self.data.iter()) {
+            if v >= 128 {
+                *d = 0.0;
+                any_fg = true;
             }
         }
-        let mut out = vec![0u8; self.data.len()];
+        if !any_fg {
+            return Self {
+                width: self.width,
+                height: self.height,
+                data: vec![0u8; w * h],
+            };
+        }
+
+        let max_n = w.max(h);
+        let mut v_idx = vec![0usize; max_n];
+        let mut z = vec![0.0f32; max_n + 1];
+        let mut line_in = vec![0.0f32; max_n];
+        let mut line_out = vec![0.0f32; max_n];
+
+        // Pass 1: horizontal 1D squared distance transform.
         for y in 0..h {
-            let row = (y * w) as usize;
-            for x in 0..w {
-                if self.data[row + x as usize] < 128 {
-                    continue;
-                }
-                for &(dx, dy) in &offsets {
-                    let nx = x + dx;
-                    let ny = y + dy;
-                    if nx >= 0 && nx < w && ny >= 0 && ny < h {
-                        out[(ny * w + nx) as usize] = 255;
-                    }
-                }
+            let row = y * w;
+            line_in[..w].copy_from_slice(&dist[row..row + w]);
+            edt_1d(&line_in[..w], &mut line_out[..w], &mut v_idx, &mut z);
+            dist[row..row + w].copy_from_slice(&line_out[..w]);
+        }
+
+        // Pass 2: vertical 1D squared distance transform.
+        for x in 0..w {
+            for y in 0..h {
+                line_in[y] = dist[y * w + x];
+            }
+            edt_1d(&line_in[..h], &mut line_out[..h], &mut v_idx, &mut z);
+            for y in 0..h {
+                dist[y * w + x] = line_out[y];
             }
         }
+
+        let r2 = (radius as f32) * (radius as f32) + 1e-4;
+        let out = dist.into_iter().map(|d2| if d2 <= r2 { 255 } else { 0 }).collect();
         Self {
             width: self.width,
             height: self.height,
@@ -288,6 +343,104 @@ impl RegionMask {
         if radius > 0 {
             *self = self.dilated(radius);
         }
+    }
+
+    /// Separable Gaussian smoothing of the mask in-place (`sigma` in mask cells)
+    /// so bilinear upsampling recovers a smooth, stair-step-free contour curve.
+    pub fn smooth(&mut self, sigma: f32) {
+        if !sigma.is_finite() || sigma <= 0.0 {
+            return;
+        }
+        let max_dim = self.width.max(self.height) as f32;
+        let radius = (sigma * 3.0).ceil().min(max_dim) as usize;
+        if radius == 0 {
+            return;
+        }
+        let inv2s2 = 0.5 / (sigma * sigma);
+        let mut kernel = Vec::with_capacity(radius * 2 + 1);
+        let mut sum = 0.0f32;
+        for i in -(radius as isize)..=(radius as isize) {
+            let w = (-(i * i) as f32 * inv2s2).exp();
+            kernel.push(w);
+            sum += w;
+        }
+        for w in &mut kernel {
+            *w /= sum;
+        }
+
+        let (w, h) = (self.width as usize, self.height as usize);
+        let mut tmp = vec![0.0f32; w * h];
+
+        // Horizontal pass.
+        for y in 0..h {
+            let row = y * w;
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kw) in kernel.iter().enumerate() {
+                    let sx = (x as isize + ki as isize - radius as isize).clamp(0, w as isize - 1) as usize;
+                    acc += self.data[row + sx] as f32 * kw;
+                }
+                tmp[row + x] = acc;
+            }
+        }
+
+        // Vertical pass.
+        for y in 0..h {
+            let row = y * w;
+            for x in 0..w {
+                let mut acc = 0.0f32;
+                for (ki, &kw) in kernel.iter().enumerate() {
+                    let sy = (y as isize + ki as isize - radius as isize).clamp(0, h as isize - 1) as usize;
+                    acc += tmp[sy * w + x] * kw;
+                }
+                self.data[row + x] = acc.round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// Felzenszwalb-Huttenlocher `O(n)` 1D squared Euclidean distance transform.
+fn edt_1d(f: &[f32], d: &mut [f32], v: &mut [usize], z: &mut [f32]) {
+    let n = f.len();
+    if n == 0 {
+        return;
+    }
+    let mut k = 0usize;
+    v[0] = 0;
+    z[0] = f32::NEG_INFINITY;
+    z[1] = f32::INFINITY;
+    for q in 1..n {
+        let fq = f[q];
+        let qf = q as f32;
+        loop {
+            let vk = v[k];
+            let vkf = vk as f32;
+            let s = ((fq + qf * qf) - (f[vk] + vkf * vkf)) / (2.0 * (qf - vkf));
+            if s <= z[k] {
+                if k == 0 {
+                    v[0] = q;
+                    z[0] = f32::NEG_INFINITY;
+                    z[1] = f32::INFINITY;
+                    break;
+                }
+                k -= 1;
+            } else {
+                k += 1;
+                v[k] = q;
+                z[k] = s;
+                z[k + 1] = f32::INFINITY;
+                break;
+            }
+        }
+    }
+    let mut j = 0usize;
+    for (q, out) in d.iter_mut().enumerate().take(n) {
+        let qf = q as f32;
+        while z[j + 1] < qf {
+            j += 1;
+        }
+        let dx = qf - v[j] as f32;
+        *out = dx * dx + f[v[j]];
     }
 }
 
@@ -421,6 +574,7 @@ impl PersonSegmenter {
         if !(MIN_COVERAGE..=MAX_COVERAGE).contains(&cov) {
             return Ok(None);
         }
+        mask.smooth(EDGE_SMOOTH_SIGMA);
         Ok(Some(mask))
     }
 }
@@ -512,5 +666,38 @@ mod tests {
 
         let mut full = PersonSegmenter::new(Box::new(DummySegBackend { radius_frac: 0.9 }));
         assert!(full.segment(&img, &obb).unwrap().is_none());
+    }
+
+    #[test]
+    fn large_radius_dilation_is_circular_and_smooth_produces_aa_ramp() {
+        let mut data = vec![0u8; 31 * 31];
+        data[15 * 31 + 15] = 255;
+        let m = RegionMask::new(31, 31, data).unwrap();
+        let disk = m.dilated(6);
+        // Axial distance 6 is inside; diagonal (5, 5) has dist sqrt(50) > 6 -> outside (true circle, not square).
+        assert_eq!(disk.data()[15 * 31 + 21], 255);
+        assert_eq!(disk.data()[20 * 31 + 20], 0);
+        // Diagonal (4, 4) has dist sqrt(32) <= 6 -> inside.
+        assert_eq!(disk.data()[19 * 31 + 19], 255);
+
+        let mut smoothed = disk.clone();
+        smoothed.smooth(1.6);
+        // Center stays solidly opaque; boundary gets intermediate smooth alpha values.
+        assert_eq!(smoothed.data()[15 * 31 + 15], 255);
+        assert!(smoothed.data().iter().any(|&v| v > 20 && v < 235));
+        // Grayscale dilated_xy preserves smooth alpha values without binarizing.
+        let grown = smoothed.dilated_xy(1, 1);
+        assert!(grown.data().iter().any(|&v| v > 20 && v < 235));
+
+        // Empty mask stays all-zero even when radius exceeds the mask diagonal.
+        let empty = RegionMask::new(4, 4, vec![0u8; 16]).unwrap();
+        let empty_dilated = empty.dilated(10);
+        assert!(empty_dilated.data().iter().all(|&v| v == 0));
+
+        // Non-finite sigmas are safely ignored without panicking or allocating.
+        let mut non_finite = empty;
+        non_finite.smooth(f32::INFINITY);
+        non_finite.smooth(f32::NAN);
+        assert!(non_finite.data().iter().all(|&v| v == 0));
     }
 }
